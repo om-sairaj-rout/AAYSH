@@ -1,8 +1,7 @@
 const { uploadDocumentToS3, getPresignedDownloadUrl } = require("./s3");
 const {
-  HIGH_VALUE_INVOICE_THRESHOLD,
-  REQUIRED_HIGH_VALUE_DOCUMENT_TYPES,
   isValidOrderDocumentType,
+  HIGH_VALUE_INVOICE_THRESHOLD,
 } = require("../constants/orderDocuments");
 
 const parseDocumentTypes = (value) => {
@@ -30,22 +29,8 @@ const parseDocumentTypes = (value) => {
   return [];
 };
 
-const validateHighValueDocuments = (invoiceValue, documentTypes = []) => {
-  if (Number(invoiceValue) < HIGH_VALUE_INVOICE_THRESHOLD) {
-    return null;
-  }
-
-  const normalized = documentTypes.map((type) => String(type).toUpperCase());
-  const hasRequired = REQUIRED_HIGH_VALUE_DOCUMENT_TYPES.some((type) =>
-    normalized.includes(type)
-  );
-
-  if (!hasRequired) {
-    return `At least one ${REQUIRED_HIGH_VALUE_DOCUMENT_TYPES.join(" or ")} document is required when invoice value is ₹50,000 or above`;
-  }
-
-  return null;
-};
+/** Invoice / E-Way documents are optional at upload; courier statutory rules still apply separately. */
+const validateHighValueDocuments = () => null;
 
 const uploadOrderDocuments = async ({ orderId, files = [], documentTypes = [] }) => {
   const uploaded = [];

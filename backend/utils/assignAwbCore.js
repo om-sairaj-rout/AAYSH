@@ -1,4 +1,6 @@
+const mongoose = require("mongoose");
 const Awb = require("../models/awb/awb.model");
+const Courier = require("../models/awb/courier.model");
 const Order = require("../models/upload/order.model");
 const Shipping = require("../models/upload/shipping.model");
 const Company = require("../models/company.model");
@@ -21,6 +23,19 @@ const getServiceabilityPincode = (order) => {
   return String(order.destinationPincode || "").trim();
 };
 
+const resolveForcedCourierId = (item, order, manualCourierId) => {
+  const candidate =
+    item?.courierId ||
+    item?.manualCourierId ||
+    order?.preferredCourierId ||
+    manualCourierId;
+  if (!candidate) {
+    return null;
+  }
+  const id = String(candidate).trim();
+  return mongoose.Types.ObjectId.isValid(id) ? id : null;
+};
+
 const assignAwbCore = async ({
   serviceType,
   orders = [],
@@ -28,6 +43,7 @@ const assignAwbCore = async ({
   pickupLocation,
   pickupTime = "11:00",
   notes = "",
+  manualCourierId = null,
 }) => {
   const service = serviceType?.toLowerCase();
 
@@ -227,10 +243,45 @@ const assignAwbCore = async ({
     let awb = null;
     let selectedCourier = null;
 
-    const couriersToTry = buildCourierAssignmentOrder(
+    const forcedCourierId = resolveForcedCourierId(
+      item,
+      order,
+      manualCourierId
+    );
+
+    let couriersToTry = buildCourierAssignmentOrder(
       priority.priority,
       availableCouriers
     );
+
+    if (forcedCourierId) {
+      const forcedCourier = await Courier.findById(forcedCourierId)
+        .select("_id name")
+        .lean();
+      const serviceableMatch = availableCouriers.find(
+        (c) => String(c.courierId) === String(forcedCourierId)
+      );
+
+      if (!forcedCourier || !serviceableMatch) {
+        updatedOrders.push({
+          orderId: order._id,
+          orderNumber: order.externalOrderId,
+          consigneeName: order.consigneeName,
+          destinationPincode: serviceabilityPincode,
+          error: forcedCourier
+            ? "Selected courier is not serviceable for this pincode and service type"
+            : "Selected courier was not found",
+        });
+        continue;
+      }
+
+      couriersToTry = [
+        {
+          courierId: forcedCourier._id,
+          courierName: forcedCourier.name || serviceableMatch.courierName,
+        },
+      ];
+    }
 
     for (const priorityCourier of couriersToTry) {
       awb = await Awb.findOneAndUpdate(
@@ -263,7 +314,9 @@ const assignAwbCore = async ({
         orderNumber: order.externalOrderId,
         consigneeName: order.consigneeName,
         destinationPincode: serviceabilityPincode,
-        error: "No AWB available for any courier",
+        error: forcedCourierId
+          ? `No eligible AWB available for ${couriersToTry[0]?.courierName || "selected courier"}`
+          : "No AWB available for any courier",
       });
       continue;
     }

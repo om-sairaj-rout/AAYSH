@@ -60,7 +60,7 @@ const listPickupSchedules = async (req, res) => {
 
     const [items, total, counts] = await Promise.all([
       PickupSchedule.find(filter)
-        .sort({ pickupDate: 1, createdAt: -1 })
+        .sort({ createdAt: -1 })
         .skip(skip)
         .limit(perPage)
         .lean(),

@@ -191,7 +191,7 @@ const getOrdersController = async (req, res) => {
       ...(Object.keys(shippingMatch).length > 0
         ? [{ $match: shippingMatch }]
         : []),
-      { $sort: { orderDate: -1 } },
+      { $sort: { createdAt: -1 } },
       { $skip: skip },
       { $limit: perPage },
     ];

@@ -1,13 +1,43 @@
+const mongoose = require("mongoose");
 const Order = require("../models/upload/order.model");
+const Courier = require("../models/awb/courier.model");
 const { assignAwbCore } = require("./assignAwbCore");
 const { assignDelhiveryCodOrders } = require("./assignDelhiveryCodOrders");
+const { isDelhiveryCourierName } = require("./courierRoutingHelpers");
 
-const splitOrdersByCourier = async (ordersPayload = []) => {
+const splitOrdersByCourier = async (
+  ordersPayload = [],
+  { manualCourierId = null } = {}
+) => {
   const orderIds = ordersPayload.map((o) => o.orderId).filter(Boolean);
   const orderDocs = await Order.find({ _id: { $in: orderIds } })
-    .select("_id paymentMethod isReversePickup")
+    .select("_id paymentMethod isReversePickup preferredCourierId")
     .lean();
   const orderMap = new Map(orderDocs.map((o) => [String(o._id), o]));
+
+  const courierIds = new Set();
+  if (manualCourierId && mongoose.Types.ObjectId.isValid(manualCourierId)) {
+    courierIds.add(String(manualCourierId));
+  }
+  for (const item of ordersPayload) {
+    if (item.courierId && mongoose.Types.ObjectId.isValid(item.courierId)) {
+      courierIds.add(String(item.courierId));
+    }
+  }
+  for (const order of orderDocs) {
+    if (order.preferredCourierId) {
+      courierIds.add(String(order.preferredCourierId));
+    }
+  }
+
+  const courierDocs = courierIds.size
+    ? await Courier.find({ _id: { $in: [...courierIds] } })
+        .select("_id name")
+        .lean()
+    : [];
+  const courierById = new Map(
+    courierDocs.map((c) => [String(c._id), c])
+  );
 
   const trackon = [];
   const delhiveryCod = [];
@@ -19,15 +49,42 @@ const splitOrdersByCourier = async (ordersPayload = []) => {
       continue;
     }
 
+    const forcedId =
+      item.courierId ||
+      order.preferredCourierId ||
+      manualCourierId ||
+      null;
+    const forcedCourier = forcedId
+      ? courierById.get(String(forcedId))
+      : null;
+
     const payment = String(order.paymentMethod || "").toUpperCase();
-    if (payment === "COD" && !order.isReversePickup) {
+    const autoDelhiveryCod = payment === "COD" && !order.isReversePickup;
+    const manualDelhiveryCod =
+      forcedCourier &&
+      isDelhiveryCourierName(forcedCourier.name) &&
+      payment === "COD" &&
+      !order.isReversePickup;
+
+    if (forcedCourier && !manualDelhiveryCod) {
+      trackon.push({
+        ...item,
+        courierId: forcedCourier._id,
+      });
+      continue;
+    }
+
+    if (manualDelhiveryCod || (!forcedCourier && autoDelhiveryCod)) {
       delhiveryCod.push(item);
     } else {
-      trackon.push(item);
+      trackon.push({
+        ...item,
+        courierId: forcedCourier?._id || item.courierId,
+      });
     }
   }
 
-  return { trackon, delhiveryCod };
+  return { trackon, delhiveryCod, manualCourierId };
 };
 
 const mergeAssignResults = (trackonResult, delhiveryResult) => {
@@ -79,10 +136,13 @@ const assignOrdersWithCourierRouting = async (
     shipmentType,
     packagesByOrder,
     mpsPackages,
+    manualCourierId = null,
   },
   user
 ) => {
-  const { trackon, delhiveryCod } = await splitOrdersByCourier(orders);
+  const { trackon, delhiveryCod } = await splitOrdersByCourier(orders, {
+    manualCourierId,
+  });
 
   let trackonResult = null;
   if (trackon.length) {
@@ -93,6 +153,7 @@ const assignOrdersWithCourierRouting = async (
       pickupLocation,
       pickupTime,
       notes,
+      manualCourierId,
     });
   }
 

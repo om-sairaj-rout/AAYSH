@@ -343,7 +343,7 @@ const fetchSchedulePickupRowsPaginated = async ({
   if (!filter) return [];
 
   const query = PickupSchedule.find(filter)
-    .sort({ pickupDate: 1, createdAt: -1 })
+    .sort({ createdAt: -1 })
     .skip(skip);
 
   if (limit != null) {
@@ -395,10 +395,9 @@ const countSchedulesByPickupTabs = async (baseScope = {}) => {
 
 const mergeAndPaginatePickups = (shipmentRows, scheduleRows, { skip, perPage }) => {
   const merged = [...shipmentRows, ...scheduleRows].sort((a, b) => {
-    const dateA = new Date(a.pickupDate || 0).getTime();
-    const dateB = new Date(b.pickupDate || 0).getTime();
-    if (dateA !== dateB) return dateA - dateB;
-    return String(a._id).localeCompare(String(b._id));
+    const dateA = new Date(a.createdAt || a.pickupDate || 0).getTime();
+    const dateB = new Date(b.createdAt || b.pickupDate || 0).getTime();
+    return dateB - dateA;
   });
 
   const total = merged.length;

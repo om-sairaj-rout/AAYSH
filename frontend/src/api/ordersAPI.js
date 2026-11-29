@@ -283,6 +283,40 @@ export const updateOrder = async (formData) => {
   }
 };
 
+export const searchOrderCustomers = async ({
+  q,
+  companyId,
+  limit = 10,
+} = {}) => {
+  const term = String(q || "").trim();
+  if (term.length < 2) {
+    return { success: true, customers: [] };
+  }
+
+  const params = new URLSearchParams({
+    q: term,
+    limit: String(limit),
+  });
+  if (companyId) {
+    params.set("companyId", companyId);
+  }
+
+  const res = await fetch(
+    apiUrl(`/api/external/orders/customers/search?${params.toString()}`),
+    {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Failed to search customers");
+  }
+  return data;
+};
+
 export const createOrder = async (payload, { documents = [] } = {}) => {
   const hasDocuments = documents.length > 0;
   let body;

@@ -105,8 +105,23 @@ const HomePage = () => {
       };
 
   const scrollToTrackingResults = () => {
-    document.getElementById("tracking-results")?.scrollIntoView({ behavior: "smooth" });
+    const el = document.getElementById("tracking-results");
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  useEffect(() => {
+    if (!showTrackingResult) return;
+    const id = requestAnimationFrame(() => scrollToTrackingResults());
+    const settle = setTimeout(
+      scrollToTrackingResults,
+      loadingTrack ? 80 : 320
+    );
+    return () => {
+      cancelAnimationFrame(id);
+      clearTimeout(settle);
+    };
+  }, [showTrackingResult, loadingTrack, orderData, trackError]);
 
   const handleTrack = async (e) => {
     e.preventDefault();
@@ -116,7 +131,6 @@ const HomePage = () => {
       setLoadingTrack(true);
       setTrackError(null);
       setShowTrackingResult(true);
-      scrollToTrackingResults();
 
       const res = await getPublicOrderByAwb(awbNumber.trim());
 

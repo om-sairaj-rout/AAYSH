@@ -126,6 +126,10 @@ const normalizeCreateOrderPayload = (body = {}) => {
 
   const comment = String(body.note || body.comment || "").trim();
 
+  const manualCourierId = String(
+    body.manual_courier_id || body.manualCourierId || ""
+  ).trim();
+
   let orderItems = [];
 
   if (Array.isArray(body.lineItems) && body.lineItems.length > 0) {
@@ -187,6 +191,7 @@ const normalizeCreateOrderPayload = (body = {}) => {
     breadth: body.breadth,
     height: body.height,
     no_of_boxes: body.no_of_boxes,
+    manualCourierId,
     document_types: body.document_types,
     tags: Array.isArray(body.tags) ? body.tags : [],
   };

@@ -298,6 +298,12 @@ const OrderSchema = new mongoose.Schema(
       index: true,
     },
 
+    preferredCourierId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Courier",
+      default: null,
+    },
+
     isPickupFirst: {
       type: Boolean,
       default: false,

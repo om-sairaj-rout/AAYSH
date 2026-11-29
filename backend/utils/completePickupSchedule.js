@@ -194,7 +194,10 @@ const completePickupScheduleFlow = async ({
       const awbResult = await assignOrdersWithCourierRouting(
         {
           serviceType: schedule.preferredServiceType || "surface",
-          orders: ordersToAssign.map(({ order }) => ({ orderId: order._id })),
+          orders: ordersToAssign.map(({ order }) => ({
+            orderId: order._id,
+            courierId: order.preferredCourierId || undefined,
+          })),
           pickupDate: pickupDateStr,
           pickupLocation: schedule.pickupLocation,
           pickupTime: schedule.pickupTime || "11:00",

@@ -9,7 +9,6 @@ const MODE_TO_SERVICE = {
   Prime: "prime",
 };
 
-const HIGH_VALUE_INVOICE_THRESHOLD = 50000;
 
 const buildPayload = (body, documentMeta, user) => {
   const pickupDate = parseISODateOnly(body.pickupDate);
@@ -124,15 +123,6 @@ const createReversePickup = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Company ID is required to submit a reverse pickup request",
-      });
-    }
-
-    const invoiceValue = Number(body.invoiceValue) || 0;
-    if (invoiceValue >= HIGH_VALUE_INVOICE_THRESHOLD && !req.file) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Supporting document is required when invoice value is ₹50,000 or above",
       });
     }
 

@@ -30,6 +30,7 @@ const updateOrderWalletFields = require("../controllers/ordersControllers/update
 const updateExternalOrderShipment = require("../controllers/ordersControllers/updateExternalOrderShipment.controllers");
 const getOrdersByUserController = require("../controllers/orderUpdatesControllers/getOrdersByUser.controllers");
 const getOrdersByCompanyController = require("../controllers/orderUpdatesControllers/getOrdersByCompany.controllers");
+const searchOrderCustomers = require("../controllers/ordersControllers/searchOrderCustomers.controllers");
 
 // ==========================
 // Existing Routes
@@ -67,6 +68,13 @@ orderRouter.get(
   checkAuth,
   checkPermission("orders", "write"),
   getNextOrderIdController
+);
+
+orderRouter.get(
+  "/external/orders/customers/search",
+  checkAuth,
+  checkPermission("orders", "read"),
+  searchOrderCustomers
 );
 
 orderRouter.get(

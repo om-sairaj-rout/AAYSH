@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Order = require("../models/upload/order.model");
 const Shipping = require("../models/upload/shipping.model");
 const Company = require("../models/company.model");
@@ -137,6 +138,17 @@ const createOrderWithShipping = async ({
 
   const noOfBoxes = parseNoOfBoxes(normalized.no_of_boxes);
 
+  let preferredCourierId = options.preferredCourierId || null;
+  const manualCourierCandidate = String(normalized.manualCourierId || "").trim();
+  if (
+    !preferredCourierId &&
+    manualCourierCandidate &&
+    mongoose.Types.ObjectId.isValid(manualCourierCandidate) &&
+    user?.role === "admin"
+  ) {
+    preferredCourierId = manualCourierCandidate;
+  }
+
   const category = getCategory(
     normalized.destinationCity,
     normalized.destinationState
@@ -220,6 +232,7 @@ const createOrderWithShipping = async ({
       isPickupFirst: Boolean(options.isPickupFirst),
       pickupScheduleId: options.pickupScheduleId || null,
       documents: [],
+      preferredCourierId,
     });
 
     shipping = await Shipping.create({

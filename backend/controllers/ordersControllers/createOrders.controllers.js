@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+const Courier = require("../../models/awb/courier.model");
 const {
   createOrderWithShipping,
   normalizeCreateOrderPayload,
@@ -27,11 +29,44 @@ const createCustomOrder = async (req, res) => {
     );
     const files = Array.isArray(req.files) ? req.files : [];
 
+    const isAdmin = req.user?.role === "admin";
+    let preferredCourierId = null;
+    const manualCourierRaw =
+      rawBody.manual_courier_id ||
+      rawBody.manualCourierId ||
+      body.manualCourierId;
+
+    if (manualCourierRaw) {
+      if (!isAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Manual courier selection is available to admins only",
+        });
+      }
+      if (!mongoose.Types.ObjectId.isValid(manualCourierRaw)) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid courier selection",
+        });
+      }
+      const courierDoc = await Courier.findById(manualCourierRaw)
+        .select("_id")
+        .lean();
+      if (!courierDoc) {
+        return res.status(400).json({
+          success: false,
+          error: "Selected courier was not found",
+        });
+      }
+      preferredCourierId = courierDoc._id;
+    }
+
     const { order, shipping, invoiceFields } = await createOrderWithShipping({
       body: rawBody,
       user: req.user,
       files,
       documentTypes,
+      options: { preferredCourierId },
     });
 
     return res.status(201).json({

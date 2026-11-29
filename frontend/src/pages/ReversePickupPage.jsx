@@ -35,7 +35,6 @@ import {
 const inputClass =
   "w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm bg-white";
 
-const HIGH_VALUE_INVOICE_THRESHOLD = 50000;
 
 const buildEmptyForm = (user) => ({
   requestDate: todayISODateOnly(),
@@ -118,9 +117,6 @@ const ReversePickupPage = () => {
     []
   );
 
-  const invoiceValueNumber = Number(form.invoiceValue) || 0;
-  const isDocumentRequired =
-    invoiceValueNumber >= HIGH_VALUE_INVOICE_THRESHOLD;
   const totalPages = pagination.total_pages || 1;
   const totalRequests = pagination.total || 0;
 
@@ -291,13 +287,6 @@ const ReversePickupPage = () => {
     e.preventDefault();
     if (!canWrite) {
       toast.error("You do not have permission to submit reverse pickup requests");
-      return;
-    }
-
-    if (isDocumentRequired && !form.supportingDocument) {
-      toast.error(
-        "Supporting document is required when invoice value is ₹50,000 or above"
-      );
       return;
     }
 
@@ -687,31 +676,18 @@ const ReversePickupPage = () => {
                     className={inputClass}
                   />
                 </Field>
-                <Field
-                  label={
-                    isDocumentRequired
-                      ? "Supporting Documents *"
-                      : "Supporting Documents"
-                  }
-                >
+                <Field label="Supporting Documents">
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                    required={isDocumentRequired}
                     onChange={(e) =>
                       setField("supportingDocument", e.target.files?.[0] || null)
                     }
                     className={`${inputClass} file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold`}
                   />
-                  {isDocumentRequired ? (
-                    <p className="mt-1.5 text-xs font-medium text-amber-700">
-                      Required for invoice value ₹50,000 or above
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-xs text-slate-400">
-                      Optional for invoice value below ₹50,000
-                    </p>
-                  )}
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Optional — upload invoice, E-Way Bill, or other supporting documents.
+                  </p>
                 </Field>
               </div>
             </Section>

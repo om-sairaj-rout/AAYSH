@@ -70,6 +70,7 @@ const formatPickup = (item) => {
     courierName: item.courierName,
     pickupLocation: item.pickupLocation || "",
     pickupDate: toISTDate(item.pickupDate),
+    createdAt: item.createdAt,
     pickupTime: item.pickupTime,
     packagesCount: boxes,
     noOfBoxes: boxes,
@@ -134,7 +135,7 @@ const getUserPickups = async (req, res) => {
       pipeline.push({ $match: { $or: searchOr } });
     }
 
-    pipeline.push({ $sort: { pickupDate: 1, createdAt: -1 } });
+    pipeline.push({ $sort: { createdAt: -1 } });
 
     const shipmentRows = (await Shipping.aggregate(pipeline)).map(formatPickup);
     const scheduleScope = buildScheduleScopeForUser(req.user);

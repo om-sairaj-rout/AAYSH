@@ -108,6 +108,7 @@ const formatPickup = (pickup) => {
     pickupDate: toISTDate(pickup.pickupDate),
     pickupTime: pickup.pickupTime,
     pickupLocation: pickup.pickupLocation,
+    createdAt: pickup.createdAt,
     pickupStatus: pickup.pickupStatus,
     failureReason: pickup.failureReason,
     packagesCount: boxes,
@@ -172,7 +173,7 @@ const buildShipmentBasePipeline = (tab, companyFilterId, searchTerm) => {
     pipeline.push(searchMatch);
   }
 
-  pipeline.push({ $sort: { pickupDate: 1, _id: 1 } });
+  pipeline.push({ $sort: { createdAt: -1 } });
   return pipeline;
 };
 

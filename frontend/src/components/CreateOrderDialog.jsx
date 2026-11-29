@@ -13,7 +13,13 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { toast } from '../utils/toast';
-import { createOrder, getNextOrderId, getOrderIdSequences } from "../api/ordersAPI";
+import {
+  createOrder,
+  getNextOrderId,
+  getOrderIdSequences,
+  searchOrderCustomers,
+} from "../api/ordersAPI";
+import { fetchCourierPartnersAPI } from "../api/courierAPI";
 import { fetchDelhiveryCodPrecheck } from "../api/delhiveryAPI";
 import { completePickupScheduleAPI } from "../api/pickupScheduleAPI";
 import { getCompanyDetail } from "../api/companyAPI";
@@ -59,7 +65,6 @@ const calculateInvoiceValue = ({
   );
 
 const VOLUMETRIC_DIVISOR = 4000;
-const HIGH_VALUE_INVOICE_THRESHOLD = 50000;
 
 const DOCUMENT_TYPE_OPTIONS = [
   { value: "INVOICE", label: "Invoice" },
@@ -365,7 +370,9 @@ const buildDefaultForm = (user, isAdmin, companiesList, selectedCompanyId) => {
     billing_customer_name: "",
     billing_last_name: "",
     billing_phone: "",
+    billing_alternate_phone: "",
     billing_email: "",
+    manual_courier_id: "",
     billing_address: "",
     billing_address_2: "",
     billing_city: "",
@@ -425,6 +432,9 @@ const buildSubmitPayload = (form, orderDocuments, { isAdmin, isCompletePickup, p
 
   if (!isAdmin) {
     delete payload.company_id;
+    delete payload.manual_courier_id;
+  } else if (!payload.manual_courier_id) {
+    delete payload.manual_courier_id;
   }
 
   if (form.order_id_mode === "auto") {
@@ -474,6 +484,10 @@ const CreateOrderDialog = forwardRef(({
   const [orderDocuments, setOrderDocuments] = useState([]);
   const [pendingDocumentType, setPendingDocumentType] = useState("INVOICE");
   const [codDelhiveryCheck, setCodDelhiveryCheck] = useState(null);
+  const [courierOptions, setCourierOptions] = useState([]);
+  const [customerSearchQuery, setCustomerSearchQuery] = useState("");
+  const [customerSuggestions, setCustomerSuggestions] = useState([]);
+  const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
   const formInitKeyRef = useRef("");
 
   const activeCompanyId = useMemo(() => {
@@ -515,6 +529,65 @@ const CreateOrderDialog = forwardRef(({
       setLoadingOrderId(false);
     }
   };
+
+  useEffect(() => {
+    if (!open || !isAdmin) return;
+    fetchCourierPartnersAPI()
+      .then((res) => {
+        if (res?.success) {
+          setCourierOptions(Array.isArray(res.data) ? res.data : []);
+        }
+      })
+      .catch(() => {});
+  }, [open, isAdmin]);
+
+  useEffect(() => {
+    if (!open) {
+      setCustomerSearchQuery("");
+      setCustomerSuggestions([]);
+      return;
+    }
+
+    const term = String(customerSearchQuery || "").trim();
+    if (term.length < 2) {
+      setCustomerSuggestions([]);
+      return;
+    }
+
+  const companyId = activeCompanyId;
+    if (isAdmin && !companyId) {
+      setCustomerSuggestions([]);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setCustomerSearchLoading(true);
+      try {
+        const res = await searchOrderCustomers({
+          q: term,
+          companyId: companyId || undefined,
+          limit: 8,
+        });
+        if (!cancelled) {
+          setCustomerSuggestions(res.customers || []);
+        }
+      } catch {
+        if (!cancelled) {
+          setCustomerSuggestions([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setCustomerSearchLoading(false);
+        }
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, customerSearchQuery, activeCompanyId, isAdmin]);
 
   useEffect(() => {
     if (!open) return;
@@ -830,6 +903,8 @@ const CreateOrderDialog = forwardRef(({
     const consignorDefaults = resolveConsignorDefaults(company, user, isAdmin);
 
     setSequenceLocked(Boolean(company?.orderIdSequenceLocked));
+    setCustomerSuggestions([]);
+    setCustomerSearchQuery("");
     setForm((prev) => ({
       ...prev,
       company_id: normalizedCompanyId,
@@ -838,6 +913,25 @@ const CreateOrderDialog = forwardRef(({
       pickup_location: formatCompanyAddress(company),
       order_id_sequence: sequence,
     }));
+  };
+
+  const applyCustomerSuggestion = (customer) => {
+    setForm((prev) => ({
+      ...prev,
+      billing_customer_name: customer.name || "",
+      billing_last_name: customer.lastName || "",
+      billing_phone: customer.phone || "",
+      billing_alternate_phone: customer.alternatePhone || "",
+      billing_email: customer.email || "",
+      billing_address: customer.address || "",
+      billing_address_2: customer.address2 || "",
+      billing_city: customer.city || "",
+      billing_state: customer.state || "",
+      billing_pincode: customer.pincode || "",
+      billing_country: customer.country || "India",
+    }));
+    setCustomerSuggestions([]);
+    setCustomerSearchQuery("");
   };
 
   const handleConsignorNameChange = (consignorName) => {
@@ -895,17 +989,6 @@ const CreateOrderDialog = forwardRef(({
     }
     if (!form.billing_phone || !/^\d{10}$/.test(String(form.billing_phone).replace(/\D/g, ""))) {
       toast.validation("Customer phone number must be exactly 10 digits");
-      return false;
-    }
-    if (
-      effectiveInvoiceValue >= HIGH_VALUE_INVOICE_THRESHOLD &&
-      !orderDocuments.some((doc) =>
-        ["INVOICE", "EWAYBILL"].includes(doc.documentType)
-      )
-    ) {
-      toast.validation(
-        "Orders with invoice value ≥ ₹50,000 require an Invoice or E-Way Bill document"
-      );
       return false;
     }
     const boxes = Number(form.no_of_boxes);
@@ -1240,6 +1323,31 @@ const CreateOrderDialog = forwardRef(({
                   </div>
                 )}
 
+                {isAdmin && (
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Courier (optional)</label>
+                    <select
+                      value={form.manual_courier_id}
+                      onChange={(e) =>
+                        updateField("manual_courier_id", e.target.value)
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">Automatic (courier priority)</option>
+                      {courierOptions.map((courier) => (
+                        <option key={courier._id} value={courier._id}>
+                          {courier.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1.5 text-[11px] text-slate-400">
+                      On pickup completion or when shipping from All Orders, only
+                      this courier&apos;s eligible AWBs are used, or an error is
+                      shown if none are available.
+                    </p>
+                  </div>
+                )}
+
                 <div>
                   <label className={labelClass}>Consignor Name</label>
                   <input
@@ -1284,6 +1392,67 @@ const CreateOrderDialog = forwardRef(({
                 Customer Details
               </div>
 
+              <div className="relative">
+                <label className={labelClass}>Search previous customers</label>
+                <input
+                  type="search"
+                  placeholder={
+                    isAdmin && !activeCompanyId
+                      ? "Select a company first"
+                      : "Type name or phone (min. 2 characters)"
+                  }
+                  value={customerSearchQuery}
+                  onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                  disabled={isAdmin && !activeCompanyId}
+                  className={inputClass}
+                  autoComplete="off"
+                />
+                {customerSearchLoading && (
+                  <p className="mt-1 text-[11px] text-slate-400">Searching…</p>
+                )}
+                {customerSuggestions.length > 0 && (
+                  <ul className="absolute z-20 mt-1 w-full max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {customerSuggestions.map((customer) => {
+                      const label = [customer.name, customer.lastName]
+                        .filter(Boolean)
+                        .join(" ");
+                      const addressLine = [
+                        customer.address,
+                        customer.city,
+                        customer.state,
+                        customer.pincode,
+                      ]
+                        .filter(Boolean)
+                        .join(", ");
+                      return (
+                        <li key={customer.id}>
+                          <button
+                            type="button"
+                            className="w-full text-left px-3 py-2.5 text-sm hover:bg-indigo-50 border-b border-slate-50 last:border-0"
+                            onClick={() => applyCustomerSuggestion(customer)}
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {label || "Customer"}
+                            </span>
+                            {customer.phone ? (
+                              <span className="text-slate-500">
+                                {" "}
+                                · {customer.phone}
+                              </span>
+                            ) : null}
+                            {addressLine ? (
+                              <span className="block text-xs text-slate-500 mt-0.5 truncate">
+                                {addressLine}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <input
                   placeholder="First name *"
@@ -1301,6 +1470,17 @@ const CreateOrderDialog = forwardRef(({
                   placeholder="Phone no."
                   value={form.billing_phone}
                   onChange={(e) => updateField("billing_phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
+                  className={inputClass}
+                />
+                <input
+                  placeholder="Alternate phone"
+                  value={form.billing_alternate_phone}
+                  onChange={(e) =>
+                    updateField(
+                      "billing_alternate_phone",
+                      e.target.value.replace(/\D/g, "").slice(0, 10)
+                    )
+                  }
                   className={inputClass}
                 />
                 <input
@@ -1527,7 +1707,7 @@ const CreateOrderDialog = forwardRef(({
                 Order Documents
               </div>
               <p className="text-xs text-slate-500">
-                Upload supporting documents. Orders with invoice value ≥ ₹50,000 require an Invoice or E-Way Bill.
+                Upload supporting documents (Invoice, E-Way Bill, etc.) — optional for all invoice values.
               </p>
               <div className="flex flex-wrap items-end gap-3">
                 <div className="min-w-[180px]">

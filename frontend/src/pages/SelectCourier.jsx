@@ -13,7 +13,8 @@ import { toast } from '../utils/toast';
 import { todayISODateOnly } from '../utils/dateTime';
 import { shipOrdersAPI } from '../api/shipingAPI';
 import OrderResponse from './OrderResponse';
-import { canAccess } from '../utils/permissions';
+import { canAccess, hasGlobalDataAccess } from '../utils/permissions';
+import { fetchCourierPartnersAPI } from '../api/courierAPI';
 
 const SERVICE_TYPES = [
   {
@@ -50,6 +51,7 @@ const SelectCourier = () => {
   const location = useLocation();
   const { user } = useSelector((state) => state.auth);
   const canWrite = canAccess(user, "orders", "write");
+  const isAdmin = hasGlobalDataAccess(user);
   const orders = useMemo(() => location.state?.orders || [], [location.state?.orders]);
 
   const todayStr = todayISODateOnly();
@@ -63,6 +65,8 @@ const SelectCourier = () => {
   const [submitting, setSubmitting] = useState(false);
   const [assignmentResponse, setAssignmentResponse] = useState(null);
   const [isAssignmentModalOpen, setIsAssignmentModalOpen] = useState(false);
+  const [courierOptions, setCourierOptions] = useState([]);
+  const [manualCourierId, setManualCourierId] = useState("");
 
   const hasPrepaid = useMemo(
     () =>
@@ -91,6 +95,30 @@ const SelectCourier = () => {
   useEffect(() => {
     setPickupLocation(defaultPickupLocation);
   }, [defaultPickupLocation]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetchCourierPartnersAPI()
+      .then((res) => {
+        if (res?.success) {
+          setCourierOptions(Array.isArray(res.data) ? res.data : []);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin]);
+
+  useEffect(() => {
+    const preferredIds = orders
+      .map((o) => o.preferredCourierId)
+      .filter(Boolean)
+      .map((id) => String(id));
+    if (
+      preferredIds.length > 0 &&
+      preferredIds.every((id) => id === preferredIds[0])
+    ) {
+      setManualCourierId(preferredIds[0]);
+    }
+  }, [orders]);
 
   const getMinTime = () => {
     if (pickupDate === todayStr) {
@@ -142,9 +170,17 @@ const SelectCourier = () => {
         pickupLocation,
         pickupTime,
         notes,
+        ...(isAdmin && manualCourierId
+          ? { manualCourierId }
+          : {}),
         orders: orders.map((order) => ({
           orderId: order._id,
           weight: order.weight,
+          ...(isAdmin && manualCourierId
+            ? { courierId: manualCourierId }
+            : order.preferredCourierId
+              ? { courierId: order.preferredCourierId }
+              : {}),
         })),
       };
 
@@ -212,6 +248,31 @@ const SelectCourier = () => {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {isAdmin && (
+          <div className="bg-white rounded-[22px] shadow-sm border border-white p-5 md:p-6 space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Courier (optional)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Leave as automatic to use courier priority. Selecting a courier
+              assigns only that partner&apos;s eligible AWB from inventory, or
+              shows an error if none are available.
+            </p>
+            <select
+              value={manualCourierId}
+              onChange={(e) => setManualCourierId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+            >
+              <option value="">Automatic (priority list)</option>
+              {courierOptions.map((courier) => (
+                <option key={courier._id} value={courier._id}>
+                  {courier.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="bg-white rounded-[22px] shadow-sm border border-white p-5 md:p-6 space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Service Type

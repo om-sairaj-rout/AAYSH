@@ -2,6 +2,9 @@ const {
   assignOrdersWithCourierRouting,
 } = require("../../utils/assignOrdersWithCourierRouting");
 
+const mongoose = require("mongoose");
+const Courier = require("../../models/awb/courier.model");
+
 const assignAwbToOrders = async (req, res) => {
   try {
     const {
@@ -15,7 +18,39 @@ const assignAwbToOrders = async (req, res) => {
       shipmentType,
       packagesByOrder,
       mpsPackages,
+      manualCourierId,
+      manual_courier_id,
     } = req.body;
+
+    const isAdmin = req.user?.role === "admin";
+  const manualCourierRaw = manualCourierId || manual_courier_id || null;
+
+    if (manualCourierRaw && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: "Manual courier selection is available to admins only",
+      });
+    }
+
+    let resolvedManualCourierId = null;
+    if (manualCourierRaw) {
+      if (!mongoose.Types.ObjectId.isValid(manualCourierRaw)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid courier selection",
+        });
+      }
+      const courierDoc = await Courier.findById(manualCourierRaw)
+        .select("_id")
+        .lean();
+      if (!courierDoc) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected courier was not found",
+        });
+      }
+      resolvedManualCourierId = courierDoc._id;
+    }
 
     const result = await assignOrdersWithCourierRouting(
       {
@@ -29,6 +64,7 @@ const assignAwbToOrders = async (req, res) => {
         shipmentType,
         packagesByOrder,
         mpsPackages,
+        manualCourierId: resolvedManualCourierId,
       },
       req.user
     );
