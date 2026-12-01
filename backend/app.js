@@ -60,7 +60,26 @@ app.post(
   razorpayWalletWebhook
 );
 
-app.use(express.json());
+const jsonDefault = express.json();
+const jsonBillingInvoice = express.json({ limit: "5mb" });
+
+const usesBillingInvoiceLargeJsonBody = (req) => {
+  if (["GET", "HEAD", "DELETE"].includes(req.method)) {
+    return false;
+  }
+  const path = String(req.originalUrl || req.url || "").split("?")[0];
+  if (!path.startsWith("/api/billing/invoice")) {
+    return false;
+  }
+  return path !== "/api/billing/invoice/preview-excel";
+};
+
+app.use((req, res, next) => {
+  const parser = usesBillingInvoiceLargeJsonBody(req)
+    ? jsonBillingInvoice
+    : jsonDefault;
+  return parser(req, res, next);
+});
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
