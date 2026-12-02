@@ -12,6 +12,7 @@ const { buildDelhiveryPackagesFromOrder } = require("./delhiveryOrderShipmentPla
 const {
   resolveOperatorDelhiveryPickupLocation,
 } = require("./resolveOperatorDelhiveryPickupLocation");
+const { resolveConfiguredOperatorCompanyID } = require("./operatorCompany");
 const { assertUserCanAccessOrder } = require("./delhiveryShipmentHelpers");
 const {
   reverseDelhiveryShipmentDebitIfNeeded,
@@ -37,7 +38,21 @@ const assignDelhiveryCodOrders = async (
   },
   user
 ) => {
-  const operatorCompanyID = String(user?.companyID || "").trim().toUpperCase();
+  let operatorCompanyID;
+  try {
+    operatorCompanyID = resolveConfiguredOperatorCompanyID();
+  } catch (configErr) {
+    return {
+      success: false,
+      message: configErr.message,
+      data: orders.map((o) => ({
+        orderId: o.orderId,
+        error: configErr.message,
+      })),
+      summary: { total: orders.length, success: 0, failed: orders.length },
+    };
+  }
+
   const pickupResolve = await resolveOperatorDelhiveryPickupLocation({
     pickupLocationId: delhiveryPickupLocationId,
     operatorCompanyID,

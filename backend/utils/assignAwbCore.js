@@ -15,6 +15,7 @@ const {
   ensureWalletReadyForShipment,
 } = require("./walletService");
 const { buildCourierAssignmentOrder } = require("./buildCourierAssignmentOrder");
+const { filterCouriersForPrepaidAssignment } = require("./prepaidCourierPolicy");
 
 const getServiceabilityPincode = (order) => {
   if (order.isReversePickup && order.pickupPincode) {
@@ -249,16 +250,35 @@ const assignAwbCore = async ({
       manualCourierId
     );
 
+    const prepaidFilter = filterCouriersForPrepaidAssignment(
+      order,
+      availableCouriers,
+      { forcedCourierId, service }
+    );
+
+    if (prepaidFilter.error) {
+      updatedOrders.push({
+        orderId: order._id,
+        orderNumber: order.externalOrderId,
+        consigneeName: order.consigneeName,
+        destinationPincode: serviceabilityPincode,
+        error: prepaidFilter.error,
+      });
+      continue;
+    }
+
+    const couriersForAssignment = prepaidFilter.couriers;
+
     let couriersToTry = buildCourierAssignmentOrder(
       priority.priority,
-      availableCouriers
+      couriersForAssignment
     );
 
     if (forcedCourierId) {
       const forcedCourier = await Courier.findById(forcedCourierId)
         .select("_id name")
         .lean();
-      const serviceableMatch = availableCouriers.find(
+      const serviceableMatch = couriersForAssignment.find(
         (c) => String(c.courierId) === String(forcedCourierId)
       );
 
@@ -309,6 +329,12 @@ const assignAwbCore = async ({
     }
 
     if (!awb) {
+      const trackonOnly =
+        !forcedCourierId &&
+        couriersToTry.length === 1 &&
+        String(couriersToTry[0]?.courierName || "")
+          .toLowerCase()
+          .includes("trackon");
       updatedOrders.push({
         orderId: order._id,
         orderNumber: order.externalOrderId,
@@ -316,7 +342,9 @@ const assignAwbCore = async ({
         destinationPincode: serviceabilityPincode,
         error: forcedCourierId
           ? `No eligible AWB available for ${couriersToTry[0]?.courierName || "selected courier"}`
-          : "No AWB available for any courier",
+          : trackonOnly
+            ? "No eligible TRACKON AWB available for this shipment"
+            : "No AWB available for any courier",
       });
       continue;
     }

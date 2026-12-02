@@ -35,6 +35,7 @@ const {
 const {
   recordDelhiveryWalletInconsistency,
 } = require("../../utils/delhiveryWalletReconciliation");
+const { resolveConfiguredOperatorCompanyID } = require("../../utils/operatorCompany");
 
 const preCmuManifestFailure = (error, extra = {}) => ({
   success: false,
@@ -131,11 +132,15 @@ const manifestDelhiveryCodOrder = async ({
   }
 
   const companyID = String(order.companyID || "").trim().toUpperCase();
-  const operatorCompanyID = String(
-    user?.companyID || user?.companyId || ""
-  )
-    .trim()
-    .toUpperCase();
+
+  let operatorCompanyID;
+  try {
+    operatorCompanyID = resolveConfiguredOperatorCompanyID();
+  } catch (configErr) {
+    return preCmuManifestFailure(configErr.message, {
+      error_code: configErr.code || "OPERATOR_COMPANY_NOT_CONFIGURED",
+    });
+  }
 
   let pickupLocation;
   try {
