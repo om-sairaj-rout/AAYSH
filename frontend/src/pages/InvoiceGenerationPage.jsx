@@ -644,7 +644,8 @@ const InvoiceGenerationPage = () => {
               </div>
               <p className="text-xs text-slate-500 mt-2">
                 Use the standard header row: Sr. No., Date, Company Name, Courier Partner,{" "}
-                <strong>AWB No.</strong>, <strong>Destination</strong>, No of Pieces,{" "}
+                <strong>AWB No.</strong>, <strong>Destination</strong>, optional <strong>PINCODE</strong>,
+                No of Pieces,{" "}
                 <strong>MOD</strong> (SUF/AIR/PRIME — defaults to surface if blank),{" "}
                 <strong>Actual Weight</strong>, VOLUME (optional kg; text like DONE is ignored), Invoice
                 Value,{" "}

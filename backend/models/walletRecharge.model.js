@@ -76,7 +76,7 @@ walletRechargeSchema.index(
   {
     unique: true,
     partialFilterExpression: {
-      providerPaymentId: { $type: "string", $ne: "" },
+      providerPaymentId: { $gt: "" },
     },
   }
 );

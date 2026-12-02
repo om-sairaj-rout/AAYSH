@@ -22,7 +22,11 @@ const {
 const { enrichNormalizedOrderFromCatalog } = require("./catalogOrderEnrichment");
 
 const { generateUniqueShipmentId } = require("./generateShipmentId");
-const { assertWalletMinBalance, isWalletEnabledForCompany } = require("./walletService");
+const { isWalletEnabledForCompany } = require("./walletService");
+const {
+  assertWalletAffordableForNewOrder,
+  estimateWalletChargeForNewOrder,
+} = require("./walletCreateAffordability");
 const { runDelhiveryCodPrecheck } = require("../services/delhivery/delhiveryCodPrecheck");
 
 const generateInvoiceNo = () =>
@@ -173,10 +177,41 @@ const createOrderWithShipping = async ({
   }
 
   if (await isWalletEnabledForCompany(companyID)) {
-    const minCheck = await assertWalletMinBalance(companyID);
-    if (!minCheck.ok) {
-      const error = new Error(minCheck.message);
+    const chargeResult = await estimateWalletChargeForNewOrder(
+      {
+        companyID,
+        category,
+        destinationPincode: normalized.destinationPincode,
+        chargeableWeight: weights.chargeableWeight,
+        weight: weights.actualWeight,
+        length: Number(normalized.length || 0),
+        breadth: Number(normalized.breadth || 0),
+        height: Number(normalized.height || 0),
+        paymentMethod: normalized.paymentMethod,
+        invoiceValue: invoiceFields.invoiceValue,
+        odaCharge: 0,
+      },
+      serviceType
+    );
+    if (!chargeResult.success) {
+      const error = new Error(
+        chargeResult.message || "Unable to calculate wallet shipment charge."
+      );
       error.statusCode = 400;
+      throw error;
+    }
+    const walletCheck = await assertWalletAffordableForNewOrder(
+      companyID,
+      chargeResult.amount
+    );
+    if (!walletCheck.ok) {
+      const error = new Error(walletCheck.message);
+      error.statusCode = 400;
+      error.wallet = {
+        balance: walletCheck.balance,
+        required: walletCheck.required,
+        shortfall: walletCheck.shortfall,
+      };
       throw error;
     }
   }

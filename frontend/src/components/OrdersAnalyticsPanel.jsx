@@ -77,7 +77,7 @@ const OrdersAnalyticsPanel = ({
   analyticsYear,
   onYearChange,
 }) => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">

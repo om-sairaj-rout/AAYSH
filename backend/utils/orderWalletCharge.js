@@ -4,6 +4,7 @@ const {
   resolveZoneForOrder,
 } = require("./calculateFinalOrderRate");
 const { round2 } = require("./walletService");
+const { computeWalletDebitFromBreakdown } = require("./walletShipmentGst");
 
 const walletChargeFromBreakdown = (breakdown, odaCharge = 0) => {
   const subtotal = round2(breakdown?.subtotalBeforeFuel ?? 0);
@@ -43,11 +44,18 @@ const calculateOrderWalletCharge = async (order, serviceType) => {
   }
 
   const odaCharge = round2(order.odaCharge ?? 0);
-  const amount = walletChargeFromBreakdown(rateResult.breakdown, odaCharge);
+  const baseCharge = walletChargeFromBreakdown(rateResult.breakdown, odaCharge);
+  const withGst = computeWalletDebitFromBreakdown(rateResult.breakdown, odaCharge, {
+    includeFuel: false,
+  });
 
   return {
     success: true,
-    amount,
+    amount: withGst.totalAmount,
+    baseAmount: withGst.baseAmount,
+    gstAmount: withGst.gstAmount,
+    gstPercent: withGst.gstPercent,
+    baseChargeBeforeGst: baseCharge,
     zone: zoneInfo.zone,
     breakdown: rateResult.breakdown,
     odaCharge,

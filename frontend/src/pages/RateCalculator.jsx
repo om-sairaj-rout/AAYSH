@@ -402,10 +402,15 @@ const RateCalculator = () => {
 
               const data = mode.data;
               const breakdown = data.breakdown || {};
-              const orderAmount =
+              const chargeBeforeGst =
+                breakdown.shipmentChargeBeforeGst ??
                 breakdown.finalRate ??
                 breakdown.subtotalBeforeFuel ??
                 data.rate?.total;
+              const gstAmount = breakdown.shipmentGstAmount ?? 0;
+              const payableWithGst =
+                breakdown.shipmentPayableWithGst ?? chargeBeforeGst;
+              const orderAmount = payableWithGst;
               const freightSlab = breakdown.weightSlabRate ?? data.rate?.total;
 
               return (
@@ -422,7 +427,7 @@ const RateCalculator = () => {
                   </p>
                   <div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Order amount (incl. charges)
+                      Payable (incl. GST)
                     </p>
                     <div className="flex items-center gap-1 text-2xl font-bold text-indigo-700">
                       <IndianRupee size={20} />
@@ -482,8 +487,26 @@ const RateCalculator = () => {
                             </td>
                           </tr>
                         )}
+                        <tr className="border-b border-slate-100">
+                          <td className="px-3 py-2 text-slate-500">
+                            Total charges (before GST)
+                          </td>
+                          <td className="px-3 py-2 font-semibold text-right">
+                            ₹{chargeBeforeGst}
+                          </td>
+                        </tr>
+                        <tr className="border-b border-slate-100">
+                          <td className="px-3 py-2 text-slate-500">
+                            GST ({breakdown.shipmentGstPercent ?? 18}%)
+                          </td>
+                          <td className="px-3 py-2 font-semibold text-right">
+                            ₹{gstAmount}
+                          </td>
+                        </tr>
                         <tr>
-                          <td className="px-3 py-2 font-bold text-slate-700">Order amount</td>
+                          <td className="px-3 py-2 font-bold text-slate-700">
+                            Payable amount
+                          </td>
                           <td className="px-3 py-2 font-bold text-right text-indigo-700">
                             ₹{orderAmount}
                           </td>

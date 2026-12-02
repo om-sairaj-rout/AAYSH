@@ -13,7 +13,9 @@ const { calculateOrderWalletCharge } = require("./orderWalletCharge");
 const {
   debitForOrder,
   ensureWalletReadyForShipment,
+  syncOrderWalletDebitFields,
 } = require("./walletService");
+const { attachWeightSnapshotToDebitMeta } = require("./walletOrderWeightLedger");
 const { buildCourierAssignmentOrder } = require("./buildCourierAssignmentOrder");
 const { filterCouriersForPrepaidAssignment } = require("./prepaidCourierPolicy");
 
@@ -350,19 +352,28 @@ const assignAwbCore = async ({
     }
 
     if (walletChargeForOrder) {
-      const debitResult = await debitForOrder({
-        companyID: order.companyID,
-        orderId: order._id,
-        amount: walletChargeForOrder.amount,
-        description: `Shipment charge for order ${order.externalOrderId} (${service})`,
-        meta: {
+      const debitMeta = attachWeightSnapshotToDebitMeta(
+        {
           service,
           zone: walletChargeForOrder.zone,
           externalOrderId: order.externalOrderId,
           awbNumber: awb.awbNumber,
           chargeableWeight: walletChargeForOrder.chargeableWeight,
+          baseAmount: walletChargeForOrder.baseAmount,
+          gstAmount: walletChargeForOrder.gstAmount,
+          gstPercent: walletChargeForOrder.gstPercent,
           displayDescription: "Shipment Manifested",
         },
+        order,
+        walletChargeForOrder.chargeableWeight,
+        walletChargeForOrder.amount
+      );
+      const debitResult = await debitForOrder({
+        companyID: order.companyID,
+        orderId: order._id,
+        amount: walletChargeForOrder.amount,
+        description: `Shipment charge for order ${order.externalOrderId} (${service})`,
+        meta: debitMeta,
       });
 
       if (!debitResult.success) {
@@ -376,16 +387,15 @@ const assignAwbCore = async ({
         continue;
       }
 
-      if (!debitResult.duplicate) {
-        await Order.updateOne(
-          { _id: order._id },
-          {
-            walletDeductedAt: new Date(),
-            walletChargeAmount: walletChargeForOrder.amount,
-            walletTransactionId: debitResult.transaction._id,
-          }
-        );
+      await syncOrderWalletDebitFields({
+        order,
+        chargeAmount: walletChargeForOrder.amount,
+        transaction: debitResult.transaction,
+      });
+      if (!order.walletDeductedAt) {
         order.walletDeductedAt = new Date();
+        order.walletChargeAmount = walletChargeForOrder.amount;
+        order.walletTransactionId = debitResult.transaction._id;
       }
     }
 
@@ -393,20 +403,22 @@ const assignAwbCore = async ({
       updateOne: {
         filter: { orderId: order._id },
         update: {
-          orderId: order._id,
-          awbNumber: awb.awbNumber,
-          courierId: selectedCourier.courierId,
-          courierName: selectedCourier.courierName,
-          serviceType: service,
-          pickupDate: parsedPickupDate,
-          requestedPickupDate: parsedPickupDate,
-          pickupTime,
-          pickupInstructions: notes,
-          pickupLocation,
-          pickupStatus: "Scheduled",
-          shippingStatus: "Booked",
-          bookedAt: now(),
-          totalWeight: order.chargeableWeight || order.weight || 0,
+          $set: {
+            orderId: order._id,
+            awbNumber: String(awb.awbNumber || "").trim(),
+            courierId: selectedCourier.courierId,
+            courierName: selectedCourier.courierName,
+            serviceType: service,
+            pickupDate: parsedPickupDate,
+            requestedPickupDate: parsedPickupDate,
+            pickupTime,
+            pickupInstructions: notes,
+            pickupLocation,
+            pickupStatus: "Scheduled",
+            shippingStatus: "Booked",
+            bookedAt: now(),
+            totalWeight: order.chargeableWeight || order.weight || 0,
+          },
         },
         upsert: true,
       },

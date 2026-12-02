@@ -42,10 +42,21 @@ const formatTriggerLabel = (from, to) => {
   if (from && to) return `${fmt(from)} – ${fmt(to)}`;
   if (from) return `From ${fmt(from)}`;
   if (to) return `Until ${fmt(to)}`;
-  return "Order date range";
+  return "";
 };
 
-export default function OrderDateRangePicker({ fromDate, toDate, onChange }) {
+const formatTriggerLabelWithFallback = (from, to, emptyLabel) => {
+  const label = formatTriggerLabel(from, to);
+  return label || emptyLabel;
+};
+
+export default function OrderDateRangePicker({
+  fromDate,
+  toDate,
+  onChange,
+  emptyLabel = "Order date range",
+  ariaLabel = "Order date range",
+}) {
   const [open, setOpen] = useState(false);
   const [viewDate, setViewDate] = useState(() => parseYmd(fromDate) || new Date());
   const [draftStart, setDraftStart] = useState(fromDate || "");
@@ -143,14 +154,16 @@ export default function OrderDateRangePicker({ fromDate, toDate, onChange }) {
         aria-haspopup="dialog"
       >
         <Calendar size={14} className="text-slate-500 shrink-0" />
-        <span className="truncate">{formatTriggerLabel(fromDate, toDate)}</span>
+        <span className="truncate">
+          {formatTriggerLabelWithFallback(fromDate, toDate, emptyLabel)}
+        </span>
       </button>
 
       {open && (
         <div
           className="absolute right-0 z-30 mt-2 w-[280px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
           role="dialog"
-          aria-label="Order date range"
+          aria-label={ariaLabel}
         >
           <div className="flex flex-wrap gap-1.5 mb-3">
             {RANGE_PRESETS.map(({ label, days }) => (

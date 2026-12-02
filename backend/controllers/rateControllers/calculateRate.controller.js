@@ -7,6 +7,7 @@ const {
 const { calculateFinalOrderRate } = require("../../utils/calculateFinalOrderRate");
 const { resolveSlabsForCompany } = require("../../utils/resolveCompanyRateSlabs");
 const { resolveRateCompanyID } = require("../../utils/companyScope");
+const { enrichRateBreakdownWithShipmentGst } = require("../../utils/walletShipmentGst");
 
 const resolveZone = async ({ zone, destinationPincode }) => {
   if (zone && RATE_ZONES.includes(zone)) {
@@ -119,10 +120,16 @@ const calculateRateController = async (req, res) => {
       });
     }
 
+    const breakdown =
+      useFinalRate && result.breakdown
+        ? enrichRateBreakdownWithShipmentGst(result.breakdown, 0)
+        : result.breakdown;
+
     return res.status(200).json({
       success: true,
       data: {
         ...result,
+        breakdown,
         slabSource: slabResolve.source,
         companyID: normalizedCompanyID || null,
         zoneSource: zoneInfo.source,

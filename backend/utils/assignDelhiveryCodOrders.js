@@ -6,6 +6,7 @@ const { calculateOrderWalletCharge } = require("./orderWalletCharge");
 const {
   debitForOrder,
   ensureWalletReadyForShipment,
+  syncOrderWalletDebitFields,
 } = require("./walletService");
 const { manifestDelhiveryCodOrder } = require("../services/delhivery/manifestDelhiveryCodOrder");
 const { buildDelhiveryPackagesFromOrder } = require("./delhiveryOrderShipmentPlan");
@@ -164,6 +165,9 @@ const assignDelhiveryCodOrders = async (
           zone: chargeResult.zone,
           externalOrderId: order.externalOrderId,
           chargeableWeight: chargeResult.chargeableWeight,
+          baseAmount: chargeResult.baseAmount,
+          gstAmount: chargeResult.gstAmount,
+          gstPercent: chargeResult.gstPercent,
           displayDescription: "Shipment Manifested",
           courier: "Delhivery",
           phase: "pre_manifest",
@@ -182,16 +186,11 @@ const assignDelhiveryCodOrders = async (
       }
 
       walletDebited = true;
-      if (!debitResult.duplicate) {
-        await Order.updateOne(
-          { _id: order._id },
-          {
-            walletDeductedAt: new Date(),
-            walletChargeAmount: chargeResult.amount,
-            walletTransactionId: debitResult.transaction._id,
-          }
-        );
-      }
+      await syncOrderWalletDebitFields({
+        order,
+        chargeAmount: chargeResult.amount,
+        transaction: debitResult.transaction,
+      });
     }
 
     const fromOrderPlan = buildDelhiveryPackagesFromOrder(order);

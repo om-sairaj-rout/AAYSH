@@ -668,9 +668,6 @@ const UpdateOrdersPage = () => {
       const walletOnlyUpdate = shippingStatus === "Booked" && !isGlobalAdmin;
 
       let data = { success: true };
-      if (!walletOnlyUpdate) {
-        data = await updateOrder(payload);
-      }
 
       try {
         await updateOrderWalletFields({
@@ -685,10 +682,14 @@ const UpdateOrdersPage = () => {
       } catch (walletError) {
         setMessage({
           type: "error",
-          text: walletError.message || "Order saved but wallet charge update failed.",
+          text: walletError.message || "Wallet charge update failed. Order was not saved.",
         });
         setIsSubmitting(false);
         return;
+      }
+
+      if (!walletOnlyUpdate) {
+        data = await updateOrder(payload);
       }
 
       if (data.success) {

@@ -1,15 +1,12 @@
 const mongoose = require("mongoose");
 const { buildMtxCode, buildMrcCode } = require("./walletTransactionCodes");
+const { resolveWalletCreatedAtRange } = require("./walletTransactionDateFilter");
 const Wallet = require("../models/wallet.model");
 const WalletTransaction = require("../models/walletTransaction.model");
 const WalletRecharge = require("../models/walletRecharge.model");
 const Company = require("../models/company.model");
 const Order = require("../models/upload/order.model");
 const Shipping = require("../models/upload/shipping.model");
-
-const WALLET_MIN_BALANCE = 100;
-/** Wallet balance may not go below this (wallet-enabled charge adjustments). */
-const WALLET_NEGATIVE_FLOOR = -500;
 
 const ADMIN_ADJUSTMENT_REASONS = {
   manual_credit: "Manual wallet credit",
@@ -25,7 +22,39 @@ const ADMIN_ADJUSTMENT_REASONS = {
 const escapeRegex = (value) =>
   String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const {
+  runInWalletTransaction,
+  sessionOption,
+} = require("./walletMongoSession");
+
 const round2 = (value) => Number(Number(value || 0).toFixed(2));
+
+const mapDuplicateWalletResult = async ({
+  error,
+  referenceType,
+  referenceId,
+}) => {
+  if (error?.code !== 11000) return null;
+  if (referenceType && referenceId) {
+    const existing = await WalletTransaction.findOne({
+      referenceType,
+      referenceId,
+    }).lean();
+    if (existing) {
+      return {
+        success: true,
+        duplicate: true,
+        transaction: existing,
+        message: "Wallet transaction already recorded.",
+      };
+    }
+  }
+  return {
+    success: false,
+    message: "Duplicate wallet transaction detected.",
+    duplicate: true,
+  };
+};
 
 const normalizeCompanyID = (companyID) =>
   String(companyID || "").trim().toUpperCase();
@@ -68,18 +97,15 @@ const isWalletEnabledForCompany = async (companyID) => {
   return Boolean(company?.walletEnabled);
 };
 
-const assertWalletMinBalance = async (companyID) => {
-  const normalized = normalizeCompanyID(companyID);
-  const wallet = await getOrCreateWallet(normalized);
-  const balance = round2(wallet.balance);
-  if (balance < WALLET_MIN_BALANCE) {
-    return {
-      ok: false,
-      message: `Wallet balance must be at least ₹${WALLET_MIN_BALANCE}. Current balance: ₹${balance.toFixed(2)}. Please recharge your wallet.`,
-      balance,
-    };
-  }
-  return { ok: true, balance };
+const formatInsufficientWalletMessage = ({ balance, required }) => {
+  const available = round2(balance);
+  const needed = round2(required);
+  const shortfall = round2(Math.max(0, needed - available));
+  return `Insufficient wallet balance. Available: ₹${available.toFixed(
+    2
+  )}. Required: ₹${needed.toFixed(2)}. Shortfall: ₹${shortfall.toFixed(
+    2
+  )}. Please recharge your wallet.`;
 };
 
 const assertWalletCanAfford = async (companyID, amount) => {
@@ -88,42 +114,19 @@ const assertWalletCanAfford = async (companyID, amount) => {
   const wallet = await getOrCreateWallet(normalized);
   const balance = round2(wallet.balance);
   if (balance < value) {
+    const shortfall = round2(value - balance);
     return {
       ok: false,
-      message: `Insufficient wallet balance. Required: ₹${value.toFixed(2)}, available: ₹${balance.toFixed(2)}.`,
+      message: formatInsufficientWalletMessage({ balance, required: value }),
       balance,
       required: value,
+      shortfall,
     };
   }
-  return { ok: true, balance, required: value };
-};
-
-const assertDebitWithinNegativeFloor = async (companyID, debitAmount) => {
-  const normalized = normalizeCompanyID(companyID);
-  const value = round2(debitAmount);
-  if (value <= 0) {
-    return { ok: true, balance: round2((await getOrCreateWallet(normalized)).balance) };
-  }
-  const wallet = await getOrCreateWallet(normalized);
-  const balance = round2(wallet.balance);
-  const projected = round2(balance - value);
-  if (projected < WALLET_NEGATIVE_FLOOR) {
-    return {
-      ok: false,
-      message: `This change would exceed the maximum negative wallet limit of ₹${Math.abs(
-        WALLET_NEGATIVE_FLOOR
-      )}. Projected balance: ₹${projected.toFixed(2)}.`,
-      balance,
-      projected,
-      required: value,
-    };
-  }
-  return { ok: true, balance, projected, required: value };
+  return { ok: true, balance, required: value, shortfall: 0 };
 };
 
 const ensureWalletReadyForShipment = async (companyID, chargeAmount) => {
-  const minCheck = await assertWalletMinBalance(companyID);
-  if (!minCheck.ok) return minCheck;
   const affordCheck = await assertWalletCanAfford(companyID, chargeAmount);
   if (!affordCheck.ok) return affordCheck;
   return { ok: true };
@@ -140,8 +143,7 @@ const applyWalletMutation = async ({
   rechargeId = null,
   createdBy = null,
   meta = {},
-  /** When set (e.g. WALLET_NEGATIVE_FLOOR), debits may reduce balance down to this floor. */
-  negativeBalanceFloor = null,
+  allowNegativeBalance = false,
 }) => {
   const normalized = normalizeCompanyID(companyID);
   const value = round2(amount);
@@ -149,78 +151,127 @@ const applyWalletMutation = async ({
     return { success: false, message: "Amount must be greater than zero." };
   }
 
-  if (type === "debit") {
-    const balanceFilter =
-      negativeBalanceFloor != null
-        ? { $gte: round2(value + negativeBalanceFloor) }
-        : { $gte: value };
+  const runMutation = async (session) => {
+    const opts = sessionOption(session);
+
+    if (type === "debit") {
+      const debitFilter = { companyID: normalized };
+      if (!allowNegativeBalance) {
+        debitFilter.balance = { $gte: value };
+      }
+
+      const wallet = await Wallet.findOneAndUpdate(
+        debitFilter,
+        {
+          $inc: { balance: -value, totalDebit: value },
+        },
+        { new: true, ...opts }
+      );
+      if (!wallet) {
+        return {
+          success: false,
+          message: "Insufficient wallet balance for this operation.",
+        };
+      }
+
+      const txId = new mongoose.Types.ObjectId();
+      const transactionCode = buildMtxCode(txId);
+      const balanceAfter = round2(wallet.balance);
+      const balanceBefore = round2(balanceAfter + value);
+
+      const [transaction] = await WalletTransaction.create(
+        [
+          {
+            _id: txId,
+            companyID: normalized,
+            type: "debit",
+            amount: value,
+            balanceAfter,
+            category,
+            description,
+            referenceType,
+            referenceId,
+            rechargeId,
+            createdBy,
+            meta: { ...meta, transactionCode, balanceBefore },
+          },
+        ],
+        opts
+      );
+
+      return { success: true, wallet, transaction };
+    }
 
     const wallet = await Wallet.findOneAndUpdate(
-      { companyID: normalized, balance: balanceFilter },
+      { companyID: normalized },
       {
-        $inc: { balance: -value, totalDebit: value },
+        $inc: { balance: value, totalCredit: value },
       },
-      { new: true }
+      { new: true, upsert: true, setDefaultsOnInsert: true, ...opts }
     );
-    if (!wallet) {
-      const floorMsg =
-        negativeBalanceFloor != null
-          ? `This debit would exceed the maximum negative wallet limit of ₹${Math.abs(
-              negativeBalanceFloor
-            )}.`
-          : "Insufficient wallet balance for this operation.";
-      return {
-        success: false,
-        message: floorMsg,
-      };
-    }
 
     const txId = new mongoose.Types.ObjectId();
     const transactionCode = buildMtxCode(txId);
-    const transaction = await WalletTransaction.create({
-      _id: txId,
-      companyID: normalized,
-      type: "debit",
-      amount: value,
-      balanceAfter: round2(wallet.balance),
-      category,
-      description,
-      referenceType,
-      referenceId,
-      rechargeId,
-      createdBy,
-      meta: { ...meta, transactionCode },
-    });
+    const balanceAfter = round2(wallet.balance);
+    const balanceBefore = round2(balanceAfter - value);
+
+    const [transaction] = await WalletTransaction.create(
+      [
+        {
+          _id: txId,
+          companyID: normalized,
+          type: "credit",
+          amount: value,
+          balanceAfter,
+          category,
+          description,
+          referenceType,
+          referenceId,
+          rechargeId,
+          createdBy,
+          meta: { ...meta, transactionCode, balanceBefore },
+        },
+      ],
+      opts
+    );
 
     return { success: true, wallet, transaction };
+  };
+
+  try {
+    const { result } = await runInWalletTransaction(runMutation);
+    return result;
+  } catch (error) {
+    const duplicateResult = await mapDuplicateWalletResult({
+      error,
+      referenceType,
+      referenceId,
+    });
+    if (duplicateResult) return duplicateResult;
+    throw error;
   }
+};
 
-  const wallet = await Wallet.findOneAndUpdate(
-    { companyID: normalized },
+const syncOrderWalletDebitFields = async ({
+  order,
+  chargeAmount,
+  transaction,
+}) => {
+  if (!order?._id || !transaction?._id) return;
+  const amount = round2(chargeAmount);
+  const needsSync =
+    !order.walletDeductedAt ||
+    !order.walletTransactionId ||
+    round2(order.walletChargeAmount || 0) !== amount;
+  if (!needsSync) return;
+  await Order.updateOne(
+    { _id: order._id },
     {
-      $inc: { balance: value, totalCredit: value },
-    },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+      walletDeductedAt: order.walletDeductedAt || new Date(),
+      walletChargeAmount: amount,
+      walletTransactionId: transaction._id,
+    }
   );
-
-  const txId = new mongoose.Types.ObjectId();
-  const transactionCode = buildMtxCode(txId);
-  const transaction = await WalletTransaction.create({
-    _id: txId,
-    companyID: normalized,
-    type: "credit",
-    amount: value,
-    balanceAfter: round2(wallet.balance),
-    category,
-    description,
-    referenceType,
-    referenceId,
-    rechargeId,
-    createdBy,
-    meta: { ...meta, transactionCode },
-  });
-
-  return { success: true, wallet, transaction };
 };
 
 const debitForOrder = async ({
@@ -244,7 +295,7 @@ const debitForOrder = async ({
     };
   }
 
-  return applyWalletMutation({
+  const mutationResult = await applyWalletMutation({
     companyID,
     type: "debit",
     amount,
@@ -258,6 +309,23 @@ const debitForOrder = async ({
       displayDescription: meta.displayDescription || "Shipment Manifested",
     },
   });
+
+  if (!mutationResult.success && mutationResult.duplicate) {
+    const raced = await WalletTransaction.findOne({
+      referenceType: "order",
+      referenceId: orderId,
+    }).lean();
+    if (raced) {
+      return {
+        success: true,
+        duplicate: true,
+        transaction: raced,
+        message: "Order wallet charge already recorded.",
+      };
+    }
+  }
+
+  return mutationResult;
 };
 
 const buildOrderChargeIdempotencyKey = (orderId, previousCharge, newCharge) =>
@@ -307,11 +375,6 @@ const applyOrderChargeDelta = async ({
   };
 
   if (diff > 0) {
-    const floorCheck = await assertDebitWithinNegativeFloor(companyID, diff);
-    if (!floorCheck.ok) {
-      return { success: false, message: floorCheck.message };
-    }
-
     return applyWalletMutation({
       companyID,
       type: "debit",
@@ -321,7 +384,7 @@ const applyOrderChargeDelta = async ({
       referenceType: "order_charge_delta",
       referenceId: new mongoose.Types.ObjectId(),
       createdBy,
-      negativeBalanceFloor: WALLET_NEGATIVE_FLOOR,
+      allowNegativeBalance: true,
       meta: sharedMeta,
     });
   }
@@ -508,19 +571,14 @@ const buildTransactionListFilter = ({
   if (type === "credit" || type === "debit") {
     filter.type = type;
   }
-  if (category && category !== "recharge") {
+  if (category && category !== "recharge" && category !== "admin_credit") {
     filter.category = category;
   } else {
-    filter.category = { $ne: "recharge" };
+    filter.category = { $nin: ["recharge", "admin_credit"] };
   }
-  if (fromDate || toDate) {
-    filter.createdAt = {};
-    if (fromDate) filter.createdAt.$gte = new Date(fromDate);
-    if (toDate) {
-      const end = new Date(toDate);
-      end.setHours(23, 59, 59, 999);
-      filter.createdAt.$lte = end;
-    }
+  const createdAtRange = resolveWalletCreatedAtRange(fromDate, toDate);
+  if (createdAtRange) {
+    filter.createdAt = createdAtRange;
   }
   const searchTerm = String(search || awb || "").trim();
   if (searchTerm) {
@@ -550,7 +608,8 @@ const enrichTransactionRows = async (rows, companyName = "") => {
           }
           if (
             (row.referenceType === "order_adjustment" ||
-              row.referenceType === "order_field_change") &&
+              row.referenceType === "order_field_change" ||
+              row.referenceType === "order_charge_delta") &&
             row.meta?.orderId
           ) {
             return row.meta.orderId;
@@ -565,12 +624,22 @@ const enrichTransactionRows = async (rows, companyName = "") => {
 
   const orders = orderIds.length
     ? await Order.find({ _id: { $in: orderIds } })
-        .select(
-          "externalOrderId chargeableWeight weight category companyID odaCharge"
-        )
+        .select("externalOrderId category companyID")
         .lean()
     : [];
   const orderMap = new Map(orders.map((o) => [String(o._id), o]));
+
+  const originalDebits = orderIds.length
+    ? await WalletTransaction.find({
+        referenceType: "order",
+        referenceId: { $in: orderIds },
+      })
+        .select("_id referenceId meta amount")
+        .lean()
+    : [];
+  const originalDebitByOrderId = new Map(
+    originalDebits.map((tx) => [String(tx.referenceId), tx.meta])
+  );
 
   const shippings = orderIds.length
     ? await Shipping.find({ orderId: { $in: orderIds } })
@@ -581,16 +650,13 @@ const enrichTransactionRows = async (rows, companyName = "") => {
 
   return rows.map((row) => {
     const orderId =
-      row.referenceType === "order" ||
-      row.referenceType === "order_cancel_refund" ||
-      row.referenceType === "order_adjustment"
+      row.referenceType === "order" || row.referenceType === "order_cancel_refund"
         ? String(row.referenceId || "")
-        : String(row.meta?.orderId || "");
+        : String(row.meta?.orderId || row.referenceId || "");
     const order = orderMap.get(orderId);
     const shipping = shippingMap.get(orderId);
-    const weightGm = Math.round(
-      Number(order?.chargeableWeight || order?.weight || row.meta?.chargeableWeight || 0) * 1000
-    );
+    const displayWeightKg = resolveTransactionDisplayWeightKg(row);
+    const weightLabel = weightKgToGramLabel(displayWeightKg);
     const zone = row.meta?.zone || order?.category || "—";
     const displayDescription =
       row.meta?.displayDescription ||
@@ -598,14 +664,31 @@ const enrichTransactionRows = async (rows, companyName = "") => {
       row.description ||
       row.category;
 
+    const balanceAfter = round2(row.balanceAfter);
+    const amount = round2(row.amount);
+    const balanceBefore =
+      row.meta?.balanceBefore != null
+        ? round2(row.meta.balanceBefore)
+        : row.type === "debit"
+          ? round2(balanceAfter + amount)
+          : round2(balanceAfter - amount);
+
+    const beforeSnapshot = row.meta?.beforeSnapshot || null;
+    const afterSnapshot = row.meta?.afterSnapshot || null;
+  const weightMismatch = buildWeightMismatchView(row, {
+    originalDebitMeta: originalDebitByOrderId.get(orderId),
+  });
+
     return {
       ...row,
+      balanceBefore,
       transactionCode:
         row.meta?.transactionCode || buildMtxCode(row._id),
       fieldChanges: row.meta?.fieldChanges || [],
       mismatchDetails: row.meta?.mismatchDetails || row.meta?.fieldChanges || [],
-      beforeSnapshot: row.meta?.beforeSnapshot || null,
-      afterSnapshot: row.meta?.afterSnapshot || null,
+      beforeSnapshot,
+      afterSnapshot,
+      weightMismatch,
       companyName: companyName || row.meta?.companyName || "",
       externalOrderId:
         order?.externalOrderId ||
@@ -613,11 +696,11 @@ const enrichTransactionRows = async (rows, companyName = "") => {
         row.meta?.shipmentDetails?.externalOrderId ||
         "",
       awbNumber:
-        shipping?.awbNumber ||
-        row.meta?.awbNumber ||
-        row.meta?.shipmentDetails?.awbNumber ||
+        String(shipping?.awbNumber || "").trim() ||
+        String(row.meta?.awbNumber || "").trim() ||
+        String(row.meta?.shipmentDetails?.awbNumber || "").trim() ||
         "",
-      weightLabel: weightGm > 0 ? `${weightGm} gm` : "—",
+      weightLabel,
       zoneLabel: zone,
       displayDescription,
     };
@@ -676,6 +759,47 @@ const listTransactions = async ({
   };
 };
 
+const {
+  mergeRechargeListRows,
+  paginateMergedRows,
+} = require("./walletRechargeListMerge");
+const {
+  resolveTransactionDisplayWeightKg,
+  buildWeightMismatchView,
+  weightKgToGramLabel,
+} = require("./walletTransactionWeightDisplay");
+
+const buildManualCreditRechargeFilter = ({
+  companyID,
+  fromDate,
+  toDate,
+  search,
+}) => {
+  const filter = {
+    companyID,
+    type: "credit",
+    category: "admin_credit",
+  };
+  const createdAtRange = resolveWalletCreatedAtRange(fromDate, toDate);
+  if (createdAtRange) {
+    filter.createdAt = createdAtRange;
+  }
+  const searchTerm = String(search || "").trim();
+  if (searchTerm) {
+    const escaped = escapeRegex(searchTerm);
+    const orClauses = [
+      { description: { $regex: escaped, $options: "i" } },
+      { "meta.adminReason": { $regex: escaped, $options: "i" } },
+      { "meta.transactionCode": { $regex: escaped, $options: "i" } },
+    ];
+    if (mongoose.Types.ObjectId.isValid(searchTerm)) {
+      orClauses.push({ _id: new mongoose.Types.ObjectId(searchTerm) });
+    }
+    filter.$or = orClauses;
+  }
+  return filter;
+};
+
 const listRecharges = async ({
   companyID,
   page = 1,
@@ -685,19 +809,11 @@ const listRecharges = async ({
   search,
 }) => {
   const normalized = normalizeCompanyID(companyID);
-  const safePage = Math.max(1, Number(page) || 1);
-  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
-  const skip = (safePage - 1) * safeLimit;
 
-  const filter = { companyID: normalized };
-  if (fromDate || toDate) {
-    filter.createdAt = {};
-    if (fromDate) filter.createdAt.$gte = new Date(fromDate);
-    if (toDate) {
-      const end = new Date(toDate);
-      end.setHours(23, 59, 59, 999);
-      filter.createdAt.$lte = end;
-    }
+  const rechargeFilter = { companyID: normalized };
+  const createdAtRange = resolveWalletCreatedAtRange(fromDate, toDate);
+  if (createdAtRange) {
+    rechargeFilter.createdAt = createdAtRange;
   }
   const searchTerm = String(search || "").trim();
   if (searchTerm) {
@@ -710,46 +826,38 @@ const listRecharges = async ({
     if (mongoose.Types.ObjectId.isValid(searchTerm)) {
       orClauses.push({ _id: new mongoose.Types.ObjectId(searchTerm) });
     }
-    filter.$or = orClauses;
+    rechargeFilter.$or = orClauses;
   }
 
-  const [rows, total] = await Promise.all([
-    WalletRecharge.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(safeLimit)
-      .lean(),
-    WalletRecharge.countDocuments(filter),
+  const manualFilter = buildManualCreditRechargeFilter({
+    companyID: normalized,
+    fromDate,
+    toDate,
+    search,
+  });
+
+  const [rechargeRows, manualCreditRows] = await Promise.all([
+    WalletRecharge.find(rechargeFilter).sort({ createdAt: -1 }).lean(),
+    WalletTransaction.find(manualFilter).sort({ createdAt: -1 }).lean(),
   ]);
 
-  const enrichedRows = rows.map((row) => ({
-    ...row,
-    transactionCode: row.transactionCode || buildMrcCode(row._id),
-    bankTransactionId: row.providerPaymentId || "",
+  const merged = mergeRechargeListRows(rechargeRows, manualCreditRows);
+  const publicRows = merged.map(({ sortAt, sourceType, ...rest }) => ({
+    ...rest,
+    sourceType,
   }));
 
-  return {
-    rows: enrichedRows,
-    pagination: {
-      page: safePage,
-      limit: safeLimit,
-      total,
-      pages: Math.ceil(total / safeLimit) || 1,
-    },
-  };
+  return paginateMergedRows(publicRows, page, limit);
 };
 
 module.exports = {
-  WALLET_MIN_BALANCE,
-  WALLET_NEGATIVE_FLOOR,
   round2,
+  formatInsufficientWalletMessage,
   normalizeCompanyID,
   getOrCreateWallet,
   getWalletSummary,
   isWalletEnabledForCompany,
-  assertWalletMinBalance,
   assertWalletCanAfford,
-  assertDebitWithinNegativeFloor,
   ensureWalletReadyForShipment,
   applyWalletMutation,
   applyOrderChargeDelta,
@@ -761,4 +869,5 @@ module.exports = {
   ADMIN_ADJUSTMENT_REASONS,
   listTransactions,
   listRecharges,
+  syncOrderWalletDebitFields,
 };

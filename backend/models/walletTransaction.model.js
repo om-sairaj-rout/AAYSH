@@ -22,7 +22,6 @@ const walletTransactionSchema = new mongoose.Schema(
     balanceAfter: {
       type: Number,
       required: true,
-      min: -500,
     },
     category: {
       type: String,
@@ -73,7 +72,7 @@ walletTransactionSchema.index(
   {
     unique: true,
     partialFilterExpression: {
-      referenceType: { $type: "string", $ne: "" },
+      referenceType: { $gt: "" },
       referenceId: { $type: "objectId" },
     },
   }

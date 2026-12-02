@@ -9,7 +9,6 @@ const { getCached, setCached, stableKey } = require("../../utils/dashboardCache"
 const {
   getWalletSummary,
   isWalletEnabledForCompany,
-  WALLET_MIN_BALANCE,
 } = require("../../utils/walletService");
 const { perfLog } = require("../../utils/performanceLog");
 
@@ -291,8 +290,7 @@ const getDashboardController = async (req, res) => {
           balance: summary.balance,
           totalCredit: summary.totalCredit,
           totalDebit: summary.totalDebit,
-          lowBalance: summary.balance < WALLET_MIN_BALANCE,
-          minBalance: WALLET_MIN_BALANCE,
+          lowBalance: summary.balance < 0,
         };
       } else {
         wallet = { walletEnabled: false };

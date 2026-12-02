@@ -1,11 +1,7 @@
 const assert = require("assert");
 const { validateRechargeAmount } = require("./walletRechargeValidation");
-const { WALLET_NEGATIVE_FLOOR, round2 } = require("./walletService");
-
-const assertDebitProjection = (balance, debit) => {
-  const projected = round2(balance - debit);
-  return projected >= WALLET_NEGATIVE_FLOOR;
-};
+const { round2 } = require("./walletService");
+const { applyShipmentGst } = require("./walletShipmentGst");
 
 // --- Recharge validation ---
 assert.strictEqual(validateRechargeAmount(499).ok, false);
@@ -16,13 +12,14 @@ assert.strictEqual(validateRechargeAmount(600).ok, false);
 assert.strictEqual(validateRechargeAmount(800).ok, false);
 assert.strictEqual(validateRechargeAmount(500.01).ok, false);
 
-// --- Negative floor (example from requirements) ---
-assert.strictEqual(assertDebitProjection(200, 100), true); // after ship: 100 left
-assert.strictEqual(assertDebitProjection(100, 120), true); // -20 allowed
+// --- Unlimited negative balance allowed on charge deltas (no floor) ---
 assert.strictEqual(round2(100 - 120), -20);
+assert.strictEqual(round2(-400 - 150), -550);
 
-// Would exceed -500 floor
-assert.strictEqual(assertDebitProjection(100, 601), false);
-assert.strictEqual(assertDebitProjection(-400, 150), false);
+// --- Shipment GST ---
+const gst = applyShipmentGst(100);
+assert.strictEqual(gst.baseAmount, 100);
+assert.strictEqual(gst.gstAmount, 18);
+assert.strictEqual(gst.totalAmount, 118);
 
 console.log("walletRules.test.js: all assertions passed");

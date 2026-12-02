@@ -138,7 +138,7 @@ const drawHeader = (doc, invoice, margin, printWidth) => {
   doc.font(fontNormal).fontSize(7.5);
   const emailLine = `E-mail: ${issuer.email}`;
   const emailH = doc.heightOfString(emailLine, { width: innerW });
-  const leftBodyH = 11 + 9 + 9 + 9 + emailH + 10 + stateRowH;
+  const leftBodyH = 11 + 9 + 9 + 9 + emailH + 10 + 10 + stateRowH;
   const rightBodyH = 72 + stateRowH;
   const boxH = Math.max(leftBodyH, rightBodyH, 108);
 
@@ -162,6 +162,8 @@ const drawHeader = (doc, invoice, margin, printWidth) => {
   doc.text(emailLine, leftX, ly, { width: innerW });
   ly += emailH + 2;
   doc.font(fontBold).text(`GST No.: ${issuer.gstin}`, leftX, ly, { width: innerW });
+  ly += 10;
+  doc.font(fontNormal).fontSize(7.5).text("HSN No. – 9968", leftX, ly, { width: innerW });
   drawStateFooterRow(
     doc,
     margin,
@@ -226,7 +228,7 @@ const drawHeader = (doc, invoice, margin, printWidth) => {
     boxTop + boxH - stateRowH,
     boxW,
     pad,
-    company.state || "",
+    company.state.toUpperCase() || "",
     billStateCode
   );
 
@@ -427,21 +429,29 @@ const buildPdfBuffer = (invoice) =>
         }
       }
 
+      const startTableSection = (docRef, pageIndex, onlyTableHeader = false) => {
+        if (onlyTableHeader) {
+          const yStart = margin + 4;
+          const yHead = drawTableHeader(docRef, margin, yStart);
+          return { y: yHead, tableTop: yStart };
+        }
+        const yHead = drawHeader(docRef, invoice, margin, printWidth);
+        const tableTop = yHead;
+        const yAfter = drawTableHeader(docRef, margin, yHead);
+        return { y: yAfter, tableTop };
+      };
+
       pagePlan.forEach((page, pageIndex) => {
         if (pageIndex > 0) doc.addPage();
 
-        let y = drawHeader(doc, invoice, margin, printWidth);
-        let tableTop = y;
-        y = drawTableHeader(doc, margin, y);
+        let { y, tableTop } = startTableSection(doc, pageIndex, pageIndex > 0);
 
         for (let i = page.start; i < page.end; i += 1) {
           if (y > doc.page.height - margin - 50) {
             strokeTableOutline(doc, margin, tableTop, y);
             drawPageFooter(doc, margin, printWidth, pageIndex + 1, pagePlan.length);
             doc.addPage();
-            y = drawHeader(doc, invoice, margin, printWidth);
-            tableTop = y;
-            y = drawTableHeader(doc, margin, y);
+            ({ y, tableTop } = startTableSection(doc, pageIndex, true));
           }
           y = drawTableRow(doc, margin, y, lines[i], i);
         }
@@ -454,7 +464,7 @@ const buildPdfBuffer = (invoice) =>
           if (y > doc.page.height - margin - closingMinH) {
             drawPageFooter(doc, margin, printWidth, pageIndex + 1, pagePlan.length);
             doc.addPage();
-            y = drawHeader(doc, invoice, margin, printWidth);
+            y = margin + 4;
           }
           drawSummaryFooter(doc, invoice, margin, printWidth, y);
         }

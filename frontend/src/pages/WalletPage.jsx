@@ -15,6 +15,7 @@ import {
 } from "../api/walletAPI";
 import { loadRazorpayCheckout } from "../utils/razorpayCheckout";
 import RechargeWalletModal from "../components/RechargeWalletModal";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 import { validateRechargeAmount } from "../utils/walletRechargeValidation";
 
 const formatMoney = (value) =>
@@ -37,10 +38,16 @@ const formatDate = (value) => {
 const defaultDateRange = () => {
   const end = new Date();
   const start = new Date();
-  start.setDate(start.getDate() - 7);
+  start.setDate(start.getDate() - 30);
+  const formatLocalDate = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
   return {
-    from: start.toISOString().slice(0, 10),
-    to: end.toISOString().slice(0, 10),
+    from: formatLocalDate(start),
+    to: formatLocalDate(end),
   };
 };
 
@@ -67,17 +74,24 @@ const formatRechargeDateParts = (value) => {
   return { time, date };
 };
 
-const formatDateRangeLabel = (from, to) => {
-  const fmt = (iso) => {
-    if (!iso) return "—";
-    const d = new Date(iso);
-    return d.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-  return `${fmt(from)} to ${fmt(to)}`;
+const formatKg = (value) => {
+  const n = Number(value);
+  if (value == null || !Number.isFinite(n)) return "Not available";
+  return `${n.toFixed(2)} kg`;
+};
+
+const formatSignedKg = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)} kg`;
+};
+
+const formatSignedMoney = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+  return `${sign}₹${Math.abs(n).toFixed(2)}`;
 };
 
 const rechargeStatusLabel = (status) => {
@@ -118,7 +132,6 @@ const WalletPage = () => {
   const [txLimit, setTxLimit] = useState(25);
   const [rchLimit, setRchLimit] = useState(25);
   const [dateRange, setDateRange] = useState(defaultDateRange);
-  const [rchDateRange, setRchDateRange] = useState(defaultDateRange);
   const [mismatchRow, setMismatchRow] = useState(null);
 
   const effectiveCompanyID = useMemo(
@@ -168,8 +181,8 @@ const WalletPage = () => {
       companyID: isAdmin ? effectiveCompanyID : undefined,
       page,
       limit: rchLimit,
-      fromDate: rchDateRange.from,
-      toDate: rchDateRange.to,
+      fromDate: dateRange.from,
+      toDate: dateRange.to,
       search: rchSearch || undefined,
     });
     setRecharges(res.data?.rows || []);
@@ -203,7 +216,18 @@ const WalletPage = () => {
 
   useEffect(() => {
     if (effectiveCompanyID) loadRecharges(rchPage);
-  }, [rchPage, effectiveCompanyID, rchLimit, rchDateRange, rchSearch]);
+  }, [rchPage, effectiveCompanyID, rchLimit, dateRange, rchSearch]);
+
+  useEffect(() => {
+    const refreshOnVisible = () => {
+      if (document.visibilityState !== "visible" || !effectiveCompanyID) return;
+      loadOverview();
+      loadTransactions(txPage);
+      loadRecharges(rchPage);
+    };
+    document.addEventListener("visibilitychange", refreshOnVisible);
+    return () => document.removeEventListener("visibilitychange", refreshOnVisible);
+  }, [effectiveCompanyID, txPage, rchPage]);
 
   const handleRecharge = async (amountInput) => {
     const check = validateRechargeAmount(amountInput);
@@ -253,6 +277,7 @@ const WalletPage = () => {
             setRechargeModalOpen(false);
             setActiveTab("recharges");
             setRchPage(1);
+            setTxPage(1);
             await refreshAll();
           } catch (verifyError) {
             toast.error(verifyError.message || "Payment verification failed");
@@ -318,6 +343,7 @@ const WalletPage = () => {
       setAdminCustomReason("");
       setAdminOrderId("");
       setAdminAwb("");
+      setTxPage(1);
       await refreshAll();
     } catch (error) {
       toast.error(error.message || "Failed to update wallet");
@@ -586,25 +612,18 @@ const WalletPage = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">From</label>
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={dateRange.from}
-                      onChange={(e) =>
-                        setDateRange((p) => ({ ...p, from: e.target.value }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">To</label>
-                    <input
-                      type="date"
-                      className={inputClass}
-                      value={dateRange.to}
-                      onChange={(e) =>
-                        setDateRange((p) => ({ ...p, to: e.target.value }))
-                      }
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                      Date range
+                    </label>
+                    <OrderDateRangePicker
+                      fromDate={dateRange.from}
+                      toDate={dateRange.to}
+                      emptyLabel="Wallet date range"
+                      ariaLabel="Wallet transaction date range"
+                      onChange={({ from, to }) => {
+                        setDateRange({ from: from || "", to: to || "" });
+                        setTxPage(1);
+                      }}
                     />
                   </div>
                   <div>
@@ -681,7 +700,9 @@ const WalletPage = () => {
                                     .join(" · ")}
                                 </p>
                               )}
-                            {Array.isArray(row.fieldChanges) && row.fieldChanges.length > 0 && (
+                            {(row.weightMismatch ||
+                              (Array.isArray(row.fieldChanges) &&
+                                row.fieldChanges.length > 0)) && (
                               <button
                                 type="button"
                                 onClick={() => setMismatchRow(row)}
@@ -717,51 +738,30 @@ const WalletPage = () => {
               </div>
             ) : (
               <div>
-                <div className="p-4 border-b border-slate-100 bg-[#FAFBFC] overflow-x-auto">
-                  <div className="flex flex-nowrap items-center gap-3 min-w-[720px] max-w-full">
-                    <input
-                      className={`${inputClass} flex-1 min-w-[200px] max-w-[280px] shrink-0`}
-                      placeholder="Search by transaction ID"
-                      value={rchSearch}
-                      onChange={(e) => {
-                        setRchSearch(e.target.value);
+                <div className="p-4 border-b border-slate-100 flex flex-wrap gap-3 items-end bg-[#FAFBFC]">
+                  <input
+                    className={`${inputClass} flex-1 min-w-[200px] max-w-[280px]`}
+                    placeholder="Search by transaction ID"
+                    value={rchSearch}
+                    onChange={(e) => {
+                      setRchSearch(e.target.value);
+                      setRchPage(1);
+                    }}
+                  />
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                      Date range
+                    </label>
+                    <OrderDateRangePicker
+                      fromDate={dateRange.from}
+                      toDate={dateRange.to}
+                      emptyLabel="Wallet date range"
+                      ariaLabel="Wallet recharge date range"
+                      onChange={({ from, to }) => {
+                        setDateRange({ from: from || "", to: to || "" });
                         setRchPage(1);
                       }}
                     />
-                    <span
-                      className="text-xs font-semibold text-white bg-[#1B2B4B] rounded-lg px-3 py-2 whitespace-nowrap shrink-0"
-                      title="Selected date range"
-                    >
-                      Date Range : {formatDateRangeLabel(rchDateRange.from, rchDateRange.to)}
-                    </span>
-                    <label className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">
-                        From
-                      </span>
-                      <input
-                        type="date"
-                        className={`${inputClass} w-[140px] py-2`}
-                        value={rchDateRange.from}
-                        onChange={(e) => {
-                          setRchDateRange((p) => ({ ...p, from: e.target.value }));
-                          setRchPage(1);
-                        }}
-                      />
-                    </label>
-                    <label className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">
-                        To
-                      </span>
-                      <input
-                        type="date"
-                        className={`${inputClass} w-[140px] py-2`}
-                        value={rchDateRange.to}
-                        onChange={(e) => {
-                          setRchDateRange((p) => ({ ...p, to: e.target.value }));
-                          setRchPage(1);
-                        }}
-                      />
-                    </label>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -770,6 +770,8 @@ const WalletPage = () => {
                     <tr>
                       <th className="px-4 py-3 font-bold">Transaction ID</th>
                       <th className="px-4 py-3 font-bold">Transaction Date</th>
+                      <th className="px-4 py-3 font-bold">Payment method</th>
+                      <th className="px-4 py-3 font-bold">Reason</th>
                       <th className="px-4 py-3 font-bold">Bank&apos;s Transaction ID</th>
                       <th className="px-4 py-3 font-bold">Status</th>
                       <th className="px-4 py-3 font-bold text-right">Transaction Amount</th>
@@ -778,7 +780,7 @@ const WalletPage = () => {
                   <tbody>
                     {recharges.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                        <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                           No recharge records yet.
                         </td>
                       </tr>
@@ -806,6 +808,12 @@ const WalletPage = () => {
                           <td className="px-4 py-3 text-xs text-slate-600">
                             <p>{time}</p>
                             <p className="text-slate-400">{date}</p>
+                          </td>
+                          <td className="px-4 py-3 text-xs font-medium text-slate-700">
+                            {row.paymentMethod || "Online"}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-600">
+                            {row.reason || row.notes || "—"}
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600">
                             {row.bankTransactionId || "—"}
@@ -868,26 +876,59 @@ const WalletPage = () => {
                 Close
               </button>
             </div>
-            <div className="border border-slate-100 rounded-xl overflow-hidden">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase">
-                  <tr>
-                    <th className="text-left px-3 py-2">Field</th>
-                    <th className="text-left px-3 py-2">Before</th>
-                    <th className="text-left px-3 py-2">After</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(mismatchRow.fieldChanges || []).map((change) => (
-                    <tr key={change.field} className="border-t border-slate-100">
-                      <td className="px-3 py-2 font-medium">{change.label}</td>
-                      <td className="px-3 py-2 text-slate-600">{change.before}</td>
-                      <td className="px-3 py-2 text-slate-900">{change.after}</td>
+            {mismatchRow.weightMismatch && (
+              <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-2 text-xs">
+                <p className="font-bold text-[#1B2B4B]">Weight adjustment</p>
+                <div className="rounded-lg bg-white border border-slate-100 px-3 py-2 text-slate-700 space-y-1">
+                  <p>
+                    <span className="font-semibold text-slate-500">Before: </span>
+                    {formatKg(mismatchRow.weightMismatch.previousChargeableWeightKg)}
+                  </p>
+                  <p>
+                    <span className="font-semibold text-slate-500">After: </span>
+                    {formatKg(mismatchRow.weightMismatch.updatedChargeableWeightKg)}
+                  </p>
+                  <p className="text-indigo-700 font-semibold">
+                    <span className="text-slate-500 font-semibold">Difference: </span>
+                    {formatSignedKg(mismatchRow.weightMismatch.chargeableWeightDiffKg)}
+                  </p>
+                </div>
+                <p className="text-slate-600 rounded-lg bg-white border border-slate-100 px-3 py-2">
+                  Wallet charge: {formatMoney(mismatchRow.weightMismatch.previousChargeInr)} →{" "}
+                  {formatMoney(mismatchRow.weightMismatch.updatedChargeInr)}
+                  <span className="font-semibold text-indigo-700 ml-2">
+                    ({formatSignedMoney(mismatchRow.weightMismatch.chargeDiffInr)})
+                  </span>
+                  {mismatchRow.weightMismatch.additionalDebitInr > 0 && (
+                    <span className="block mt-1 font-semibold text-rose-600">
+                      Additional debit: {formatMoney(mismatchRow.weightMismatch.additionalDebitInr)}
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+            {(mismatchRow.fieldChanges || []).length > 0 && (
+              <div className="border border-slate-100 rounded-xl overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase">
+                    <tr>
+                      <th className="text-left px-3 py-2">Field</th>
+                      <th className="text-left px-3 py-2">Before</th>
+                      <th className="text-left px-3 py-2">After</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {(mismatchRow.fieldChanges || []).map((change) => (
+                      <tr key={change.field} className="border-t border-slate-100">
+                        <td className="px-3 py-2 font-medium">{change.label}</td>
+                        <td className="px-3 py-2 text-slate-600">{change.before}</td>
+                        <td className="px-3 py-2 text-slate-900">{change.after}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

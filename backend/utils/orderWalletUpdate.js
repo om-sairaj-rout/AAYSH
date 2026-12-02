@@ -15,6 +15,11 @@ const {
   diffSnapshots,
   buildOrderChangeDescription,
 } = require("./walletOrderChangeMeta");
+const {
+  getLedgerWeightStateBeforeAdjustment,
+  applySnapshotToOrderLike,
+} = require("./walletOrderWeightLedger");
+const { buildWeightSnapshot } = require("./walletTransactionWeightDisplay");
 
 const normalizeServiceType = (value) => {
   const raw = String(value || "").trim().toLowerCase();
@@ -52,14 +57,20 @@ const applyOrderWalletFieldUpdate = async ({
     return { success: true, walletSkipped: true };
   }
 
-  const beforeService = shipping?.serviceType || "surface";
-  const beforeZone = await resolveOrderZone(order);
+  const ledgerBefore = await getLedgerWeightStateBeforeAdjustment(order._id);
+  const orderForBeforeSnapshot = ledgerBefore
+    ? applySnapshotToOrderLike(order, ledgerBefore)
+    : order;
+
+  const beforeService = shipping?.serviceType || orderForBeforeSnapshot.serviceType || "surface";
+  const beforeZone = await resolveOrderZone(orderForBeforeSnapshot);
   const beforeSnapshot = buildOrderFieldSnapshots({
-    order,
+    order: orderForBeforeSnapshot,
     shipping,
     zone: beforeZone,
     serviceType: beforeService,
-    walletChargeAmount: order.walletChargeAmount,
+    walletChargeAmount:
+      ledgerBefore?.walletChargeAmount ?? order.walletChargeAmount,
   });
 
   const weights = resolveOrderWeights({
@@ -122,12 +133,26 @@ const applyOrderWalletFieldUpdate = async ({
     additionalCredit: diff < 0 && order.walletDeductedAt ? Math.abs(diff) : 0,
   });
 
+  const weightSnapshot = buildWeightSnapshot({
+    chargeableWeightKg: afterSnapshot.chargeableWeight,
+    actualWeightKg: afterSnapshot.weight,
+    zone: afterZone,
+    serviceMode: afterSnapshot.serviceMode,
+    externalOrderId: order.externalOrderId,
+    awbNumber: shipping?.awbNumber || "",
+    walletChargeAmount: newCharge,
+  });
+
   const changeMeta = {
     externalOrderId: order.externalOrderId,
     awbNumber: shipping?.awbNumber || "",
     zone: afterZone,
     service: normalizedService,
     chargeableWeight: chargeResult.chargeableWeight,
+    previousChargeableWeight: beforeSnapshot.chargeableWeight,
+    previousActualWeight: beforeSnapshot.weight,
+    newChargeableWeight: afterSnapshot.chargeableWeight,
+    newActualWeight: afterSnapshot.weight,
     previousCharge,
     newCharge,
     adjustmentType: "order_update",
@@ -135,6 +160,7 @@ const applyOrderWalletFieldUpdate = async ({
     mismatchDetails: fieldChanges,
     beforeSnapshot,
     afterSnapshot,
+    weightSnapshot,
     displayDescription: description,
   };
 

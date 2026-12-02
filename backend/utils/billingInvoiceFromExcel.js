@@ -1,8 +1,9 @@
 const XLSX = require("xlsx");
 const Company = require("../models/company.model");
-const PincodeServiceability = require("../models/upload/serviceability.model");
 const { RATE_ZONES } = require("../constants/rateZones");
-const getCategory = require("./categoryMapper");
+const { validateExcelInvoiceAwbsForCompany } = require("./excelInvoiceAwbValidation");
+const { resolveZoneForExcelRow } = require("./billingInvoiceExcelZone");
+const { normalizePincodeCell } = require("./parsePincodeExcel");
 const { getCompanyRateProfile } = require("./resolveCompanyRateSlabs");
 const {
   calculateFinalOrderRate,
@@ -33,56 +34,56 @@ const normalizeHeader = (value) =>
 const HEADER_ALIASES = {
   // Standard billing upload template
   "SR NO": "sr",
-  SR: "sr",
-  SNO: "sr",
+  "SR": "sr",
+  "SNO": "sr",
   "S NO": "sr",
-  DATE: "date",
+  "DATE": "date",
   "BOOKING DATE": "date",
   "COMPANY NAME": "companyName",
   "COURIER PARTNER": "courier",
   "AWB NO": "awb",
-  AWB: "awb",
+  "AWB": "awb",
   "AWB NUMBER": "awb",
-  DESTINATION: "des",
-  DES: "des",
-  CITY: "des",
+  "DESTINATION": "des",
+  "DES": "des",
+  "CITY": "des",
   "NO OF PIECES": "pcs",
-  PCS: "pcs",
-  BOXES: "pcs",
+  "PCS": "pcs",
+  "BOXES": "pcs",
   "NO OF BOXES": "pcs",
-  MOD: "mode",
-  WOD: "mode",
-  MODE: "mode",
-  SERVICE: "mode",
+  "MOD": "mode",
+  "WOD": "mode",
+  "MODE": "mode",
+  "SERVICE": "mode",
   "ACTUAL WEIGHT": "actualWeight",
-  WEIGHT: "actualWeight",
+  "WEIGHT": "actualWeight",
   "CHARGEABLE WEIGHT": "actualWeight",
-  VOLUME: "volume",
+  "VOLUME": "volume",
   "INVOICE VALUE": "invoiceValue",
   "INV VALUE": "invoiceValue",
-  VALUE: "invoiceValue",
-  ROV: "rovSheet",
+  "VALUE": "invoiceValue",
+  "ROV": "rovSheet",
   "PREPAID/COD": "payment",
-  PREPAID: "payment",
-  COD: "payment",
+  "PREPAID": "payment",
+  "COD": "payment",
   "PAY TYPE": "payment",
   "PAYMENT METHOD": "payment",
   "PAYMENT TYPE": "payment",
-  PAYMENT: "payment",
+  "PAYMENT": "payment",
   "ODA AMOUNT": "oda",
-  ODA: "oda",
-  REMARKS: "remarks",
+  "ODA": "oda",
+  "REMARKS": "remarks",
   // Legacy / optional
-  ZONE: "zone",
-  LOCATION: "zone",
-  CATEGORY: "zone",
-  STATE: "state",
-  PINCODE: "pincode",
-  PIN: "pincode",
-  LENGTH: "length",
-  BREADTH: "breadth",
-  WIDTH: "breadth",
-  HEIGHT: "height",
+  "ZONE": "zone",
+  "LOCATION": "zone",
+  "CATEGORY": "zone",
+  "STATE": "state",
+  "PINCODE": "pincode",
+  "PIN": "pincode",
+  "LENGTH": "length",
+  "BREADTH": "breadth",
+  "WIDTH": "breadth",
+  "HEIGHT": "height",
 };
 
 const REQUIRED_HEADER_KEYS = ["awb", "actualWeight", "des"];
@@ -158,6 +159,9 @@ const resolveHeaderKey = (cell) => {
   }
   if (normalized.includes("VOLUME")) return "volume";
   if (normalized.includes("DESTINATION")) return "des";
+  if (normalized.includes("PINCODE") || normalized === "PIN" || normalized === "PIN CODE") {
+    return "pincode";
+  }
   if (normalized === "MOD" || normalized === "MODE" || normalized === "WOD") return "mode";
   if (normalized.includes("INVOICE") && normalized.includes("VALUE")) return "invoiceValue";
   if (normalized.includes("PREPAID") || normalized.includes("PAYMENT")) return "payment";
@@ -246,57 +250,6 @@ const formatServiceCode = (service) => {
   return "SUF";
 };
 
-const resolveZoneForExcelRow = async ({ zoneText, des, state, pincode }) => {
-  const fromZoneCol = normalizeZoneLabel(zoneText);
-  if (fromZoneCol) return { zone: fromZoneCol };
-
-  if (zoneText) {
-    return {
-      error: `Invalid zone "${zoneText}". Use one of: ${RATE_ZONES.join(", ")}`,
-    };
-  }
-
-  const desAsZone = normalizeZoneLabel(des);
-  if (desAsZone) return { zone: desAsZone };
-
-  const pin = String(pincode || "").trim();
-  if (pin) {
-    const serviceability = await PincodeServiceability.findOne({ pincode: pin }).lean();
-    if (serviceability?.zone && RATE_ZONES.includes(serviceability.zone)) {
-      return { zone: serviceability.zone, source: "pincode" };
-    }
-  }
-
-  const city = String(des || "").trim();
-  if (city) {
-    const cityKey = city.toLowerCase();
-    const cityAliases = {
-      bengaluru: "bangalore",
-      bangalore: "bangalore",
-      mumbai: "mumbai",
-      bombay: "mumbai",
-      chennai: "chennai",
-      madras: "chennai",
-      kolkata: "kolkata",
-      calcutta: "kolkata",
-      hubli: "hubli",
-      palakkad: "palakkad",
-    };
-    const mappedCity = cityAliases[cityKey] || city;
-    const mappedState =
-      cityKey === "gujarat" ? "gujarat" : state || "";
-    return {
-      zone: getCategory(mappedCity, mappedState),
-      source: "categoryMapper",
-    };
-  }
-
-  return {
-    error:
-      "Could not resolve rate zone. Add ZONE (rate zone), DES (city), or PINCODE.",
-  };
-};
-
 const validateHeaderColumns = (columnMap) => {
   const missing = REQUIRED_HEADER_KEYS.filter((key) => columnMap[key] === undefined);
   if (missing.length) {
@@ -328,13 +281,19 @@ const buildFailureMessage = (baseMessage, errors = []) => {
   return `${baseMessage} ${examples}`;
 };
 
+const roundWeight3 = (value) => {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Number(num.toFixed(3));
+};
+
 const resolveChargeableWeight = (actualWeight, volumeWeight) => {
   const actual = Number(actualWeight) || 0;
   const volume = Number.isFinite(volumeWeight) ? Number(volumeWeight) : 0;
   if (volume > 0) {
-    return round2(Math.max(actual, volume));
+    return roundWeight3(Math.max(actual, volume));
   }
-  return round2(actual);
+  return roundWeight3(actual);
 };
 
 const buildLineFromRateResult = ({
@@ -342,6 +301,7 @@ const buildLineFromRateResult = ({
   rowMeta,
   rateResult,
   preservedOda,
+  invoiceWeight,
 }) => {
   const breakdown = {
     ...rateResult.breakdown,
@@ -360,7 +320,9 @@ const buildLineFromRateResult = ({
     zone: rateResult.zone,
     paymentMethod: rowMeta.paymentMethod,
     invoiceValue: rowMeta.invoiceValue,
-    chargeableWeight: rateResult.chargeableWeight,
+    chargeableWeight: roundWeight3(
+      invoiceWeight != null ? invoiceWeight : rateResult.chargeableWeight
+    ),
     length: rowMeta.length,
     breadth: rowMeta.breadth,
     height: rowMeta.height,
@@ -454,8 +416,22 @@ const parseAndCalculateLinesFromMatrix = async ({
       columnMap.des !== undefined ? formatCellText(row[columnMap.des]) : "";
     const state =
       columnMap.state !== undefined ? String(row[columnMap.state] ?? "").trim() : "";
+    const pincodeCell =
+      columnMap.pincode !== undefined ? row[columnMap.pincode] : "";
+    const pincodeRaw =
+      pincodeCell === undefined || pincodeCell === null
+        ? ""
+        : String(pincodeCell).trim();
     const pincode =
-      columnMap.pincode !== undefined ? String(row[columnMap.pincode] ?? "").trim() : "";
+      pincodeRaw === "" ? "" : normalizePincodeCell(pincodeCell) || "";
+
+    if (pincodeRaw && !pincode) {
+      errors.push({
+        awb,
+        message: `Row ${i + 1}: Invalid pincode "${pincodeRaw}". Use a valid 6-digit Indian pincode.`,
+      });
+      continue;
+    }
 
     if (!des && !zoneText && !pincode) {
       errors.push({
@@ -472,7 +448,12 @@ const parseAndCalculateLinesFromMatrix = async ({
       pincode,
     });
     if (zoneResult.error || !zoneResult.zone) {
-      errors.push({ awb, message: zoneResult.error || "Unable to resolve zone" });
+      errors.push({
+        awb,
+        message: zoneResult.error
+          ? `Row ${i + 1}: ${zoneResult.error}`
+          : `Row ${i + 1}: Unable to resolve zone`,
+      });
       continue;
     }
 
@@ -491,6 +472,21 @@ const parseAndCalculateLinesFromMatrix = async ({
     const paymentMethod = parsePaymentMethod(
       columnMap.payment !== undefined ? row[columnMap.payment] : "COD"
     );
+
+    const invoiceWeight = roundWeight3(
+      volumeWeight > 0 ? Math.max(actualWeight, volumeWeight) : actualWeight
+    );
+
+    const destinationLabel = des
+      ? des.toUpperCase()
+      : zoneResult.zone.toUpperCase();
+
+    const courierName =
+      columnMap.courier !== undefined
+        ? String(row[columnMap.courier] ?? "").trim()
+        : "";
+    const remarks =
+      columnMap.remarks !== undefined ? String(row[columnMap.remarks] ?? "").trim() : "";
 
     const rateResult = await calculateFinalOrderRate({
       companyID,
@@ -512,16 +508,6 @@ const parseAndCalculateLinesFromMatrix = async ({
     }
 
     const preservedOda = round2(oda);
-    const destinationLabel = des
-      ? des.toUpperCase()
-      : zoneResult.zone.toUpperCase();
-
-    const courierName =
-      columnMap.courier !== undefined
-        ? String(row[columnMap.courier] ?? "").trim()
-        : "";
-    const remarks =
-      columnMap.remarks !== undefined ? String(row[columnMap.remarks] ?? "").trim() : "";
 
     lines.push(
       buildLineFromRateResult({
@@ -544,6 +530,7 @@ const parseAndCalculateLinesFromMatrix = async ({
         },
         rateResult,
         preservedOda,
+        invoiceWeight,
       })
     );
   }
@@ -591,6 +578,31 @@ const buildBillingInvoiceFromExcel = async ({ companyID, fileBuffer }) => {
   }
 
   const profile = await getCompanyRateProfile(normalizedCompanyID);
+
+  const headerIndex = findHeaderRowIndex(matrix);
+  if (headerIndex < 0) {
+    return {
+      success: false,
+      message: "Could not find header row with AWB and Actual Weight / Destination columns.",
+    };
+  }
+  const columnMap = mapHeaderColumns(matrix[headerIndex] || []);
+  const headerCheck = validateHeaderColumns(columnMap);
+  if (!headerCheck.success) {
+    return headerCheck;
+  }
+
+  const awbCheck = await validateExcelInvoiceAwbsForCompany({
+    matrix,
+    columnMap,
+    headerIndex,
+    companyID: normalizedCompanyID,
+    formatCellText,
+    isLikelyHeaderRepeatRow,
+  });
+  if (!awbCheck.success) {
+    return awbCheck;
+  }
 
   const parsed = await parseAndCalculateLinesFromMatrix({
     matrix,

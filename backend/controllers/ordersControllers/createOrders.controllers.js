@@ -100,6 +100,7 @@ const createCustomOrder = async (req, res) => {
       return res.status(error.statusCode).json({
         success: false,
         error: error.message,
+        ...(error.wallet ? { wallet: error.wallet } : {}),
       });
     }
 
