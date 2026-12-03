@@ -15,9 +15,6 @@ const {
   updateDelhiveryPickupLocation,
 } = require("../controllers/delhiveryControllers/delhiveryPickupLocation.controllers");
 const {
-  adminReleaseDelhiveryManifestReconciliation,
-} = require("../controllers/delhiveryControllers/delhiveryManifestReconcile.controllers");
-const {
   getDelhiveryShipmentEditEligibility,
   editDelhiveryShipmentController,
   listIncompleteDelhiveryEdits,
@@ -38,7 +35,28 @@ const {
   listDelhiveryNdrHistoryController,
 } = require("../controllers/delhiveryControllers/delhiveryNdr.controllers");
 
+const { DELHIVERY_SHIP_FLOW_VERSION } = require("../services/delhivery/delhiveryShipFlowVersion");
+const {
+  summarizeDelhiveryHealth,
+} = require("../services/delhivery/delhiverySystemRepair");
+
 const router = express.Router();
+
+router.get("/delhivery/ship-flow-health", checkAuth, async (req, res) => {
+  try {
+    const health = await summarizeDelhiveryHealth();
+    return res.json({
+      success: true,
+      shipFlowVersion: DELHIVERY_SHIP_FLOW_VERSION,
+      health,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Health check failed",
+    });
+  }
+});
 
 router.get(
   "/delhivery/cod-precheck",
@@ -118,13 +136,6 @@ router.patch(
   checkAuth,
   checkPermission("update", "write"),
   updateDelhiveryPickupLocation
-);
-
-router.post(
-  "/delhivery/manifest/:orderId/admin-reconcile-release",
-  checkAuth,
-  checkPermission("update", "write"),
-  adminReleaseDelhiveryManifestReconciliation
 );
 
 router.get(

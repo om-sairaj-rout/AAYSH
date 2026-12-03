@@ -104,6 +104,21 @@ async function connectToDB() {
 
   const { startDelhiveryAwbBackgroundCheck } = require("../jobs/delhiveryAwbBackgroundCheck");
   startDelhiveryAwbBackgroundCheck();
+
+  const { DELHIVERY_SHIP_FLOW_VERSION } = require("../services/delhivery/delhiveryShipFlowVersion");
+  const { runDelhiverySystemRepair } = require("../services/delhivery/delhiverySystemRepair");
+  console.log(`[delhivery] Ship flow version: ${DELHIVERY_SHIP_FLOW_VERSION}`);
+  setImmediate(() => {
+    runDelhiverySystemRepair({ dryRun: false })
+      .then((result) => {
+        if (result.before?.needsRepair || result.after?.legacyAwbs) {
+          console.log("[delhivery] Startup repair:", JSON.stringify(result));
+        }
+      })
+      .catch((err) => {
+        console.warn("[delhivery] Startup repair skipped:", err.message);
+      });
+  });
 }
 
 module.exports = connectToDB;

@@ -90,6 +90,23 @@ const partialMps = mapDelhiveryHttpResponse({
 assert.strictEqual(partialMps.uncertain, true);
 assert.strictEqual(partialMps.error_code, "PARTIAL_MPS_FAILURE");
 
+const allFail = mapDelhiveryHttpResponse({
+  status: 200,
+  data: {
+    success: false,
+    packages: [
+      {
+        waybill: "68046510004782",
+        status: "Fail",
+        remarks: ["Incorrect phone number(s) for order 1527876886"],
+      },
+    ],
+  },
+});
+assert.strictEqual(allFail.uncertain, undefined);
+assert.strictEqual(allFail.error_code, "SHIPMENT_REJECTED");
+assert.ok(allFail.message.includes("Incorrect phone number"));
+
 // FIX 4 — mixed prepaid + COD pickup routing
 const prepaid = { order: { _id: "p1", paymentMethod: "PREPAID", isReversePickup: false, externalOrderId: "P1" } };
 const cod = { order: { _id: "c1", paymentMethod: "COD", isReversePickup: false, externalOrderId: "C1" } };

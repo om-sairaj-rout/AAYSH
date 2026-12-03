@@ -160,10 +160,9 @@ const DelhiveryAwbManagement = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <StatCard label="Available" value={counts.available ?? "—"} highlight />
-        <StatCard label="Used / assigned" value={counts.used_or_assigned ?? "—"} />
-        <StatCard label="Reserved" value={counts.reserved ?? "—"} />
+        <StatCard label="Booked" value={counts.booked ?? "—"} />
         <StatCard label="Total" value={counts.total ?? "—"} />
       </div>
 
@@ -244,11 +243,7 @@ const DelhiveryAwbManagement = () => {
           >
             <option value="all">All statuses</option>
             <option value="available">Available</option>
-            <option value="reserved">Reserved</option>
-            <option value="assigned">Assigned</option>
-            <option value="used">Used</option>
             <option value="booked">Booked</option>
-            <option value="failed">Failed</option>
           </select>
           <div className="flex items-center gap-1 border rounded px-2 py-1 flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-gray-400" />

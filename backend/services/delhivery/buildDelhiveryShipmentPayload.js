@@ -7,12 +7,11 @@ const kgToGrams = (kg) => {
   return Math.max(1, Math.round(n * 1000));
 };
 
-const normalizePhone = (value) => {
-  const digits = String(value || "").replace(/\D/g, "");
-  if (digits.length === 10) return digits;
-  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
-  return digits.length >= 10 ? digits.slice(-10) : "";
-};
+const {
+  normalizePhone,
+  resolveConsigneePhone,
+  validateDelhiveryConsigneePhone,
+} = require("./delhiveryConsigneePhone");
 
 const buildConsigneeAddress = (order) => {
   const parts = [order.address, order.address2].filter(Boolean);
@@ -69,14 +68,13 @@ const buildBaseShipmentFields = ({
     throw err;
   }
 
-  const phone = normalizePhone(
-    order.billingPhone || order.billingAlternatePhone
-  );
-  if (!phone) {
-    const err = new Error("Consignee phone is required for Delhivery.");
+  const phoneCheck = validateDelhiveryConsigneePhone(order);
+  if (!phoneCheck.ok) {
+    const err = new Error(phoneCheck.message);
     err.code = "VALIDATION_ERROR";
     throw err;
   }
+  const phone = phoneCheck.phone;
 
   const pin = String(order.destinationPincode || "").trim();
   if (!/^\d{6}$/.test(pin)) {

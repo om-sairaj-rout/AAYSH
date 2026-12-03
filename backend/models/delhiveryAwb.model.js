@@ -16,7 +16,7 @@ const DelhiveryAwbSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["available", "reserved", "assigned", "used", "failed", "booked"],
+      enum: ["available", "booked"],
       default: "available",
       index: true,
     },

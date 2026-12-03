@@ -1,7 +1,6 @@
 const Order = require("../models/upload/order.model");
 const Shipping = require("../models/upload/shipping.model");
 const Company = require("../models/company.model");
-const { parseISODateOnly } = require("./dateTime");
 const { calculateOrderWalletCharge } = require("./orderWalletCharge");
 const {
   debitForOrder,
@@ -9,22 +8,15 @@ const {
   syncOrderWalletDebitFields,
 } = require("./walletService");
 const { manifestDelhiveryCodOrder } = require("../services/delhivery/manifestDelhiveryCodOrder");
+const { cleanupLegacyDelhiveryStateForOrder } = require("../services/delhivery/delhiveryLegacyOrderCleanup");
+const { formatDelhiveryUserError } = require("../services/delhivery/delhiveryUserFacingErrors");
+const DelhiveryShipmentManifest = require("../models/delhiveryShipmentManifest.model");
 const { buildDelhiveryPackagesFromOrder } = require("./delhiveryOrderShipmentPlan");
 const {
   resolveOperatorDelhiveryPickupLocation,
 } = require("./resolveOperatorDelhiveryPickupLocation");
 const { resolveConfiguredOperatorCompanyID } = require("./operatorCompany");
 const { assertUserCanAccessOrder } = require("./delhiveryShipmentHelpers");
-const {
-  reverseDelhiveryShipmentDebitIfNeeded,
-  recordDelhiveryWalletInconsistency,
-} = require("./delhiveryWalletReconciliation");
-const {
-  resolveDelhiveryManifestWalletAction,
-} = require("./delhiveryManifestWalletPolicy");
-
-const buildOrderItemMap = (ordersPayload, user) =>
-  new Map(ordersPayload.map((item) => [String(item.orderId), item]));
 
 const assignDelhiveryCodOrders = async (
   {
@@ -74,7 +66,6 @@ const assignDelhiveryCodOrders = async (
   const orderIds = orders.map((o) => o.orderId);
   const orderDocs = await Order.find({ _id: { $in: orderIds } }).lean();
   const orderMap = new Map(orderDocs.map((o) => [String(o._id), o]));
-  const itemMap = buildOrderItemMap(orders, user);
 
   const companyIds = [
     ...new Set(
@@ -123,11 +114,10 @@ const assignDelhiveryCodOrders = async (
     const company = companyMap.get(String(order.companyID || "").trim().toUpperCase());
     const service = serviceType?.toLowerCase();
 
-    let chargeResult = null;
-    let walletDebited = false;
+    let walletChargeForOrder = null;
 
     if (company?.walletEnabled && !order.walletDeductedAt) {
-      chargeResult = await calculateOrderWalletCharge(order, service);
+      const chargeResult = await calculateOrderWalletCharge(order, service);
       if (!chargeResult.success) {
         updatedOrders.push({
           orderId: order._id,
@@ -153,44 +143,7 @@ const assignDelhiveryCodOrders = async (
         });
         continue;
       }
-
-      const debitResult = await debitForOrder({
-        companyID: order.companyID,
-        orderId: order._id,
-        amount: chargeResult.amount,
-        description: `Shipment charge for order ${order.externalOrderId} (${service})`,
-        createdBy: user?.id || null,
-        meta: {
-          service,
-          zone: chargeResult.zone,
-          externalOrderId: order.externalOrderId,
-          chargeableWeight: chargeResult.chargeableWeight,
-          baseAmount: chargeResult.baseAmount,
-          gstAmount: chargeResult.gstAmount,
-          gstPercent: chargeResult.gstPercent,
-          displayDescription: "Shipment Manifested",
-          courier: "Delhivery",
-          phase: "pre_manifest",
-        },
-      });
-
-      if (!debitResult.success) {
-        updatedOrders.push({
-          orderId: order._id,
-          orderNumber: order.externalOrderId,
-          consigneeName: order.consigneeName,
-          destinationPincode: serviceabilityPincode,
-          error: debitResult.message || "Wallet debit failed",
-        });
-        continue;
-      }
-
-      walletDebited = true;
-      await syncOrderWalletDebitFields({
-        order,
-        chargeAmount: chargeResult.amount,
-        transaction: debitResult.transaction,
-      });
+      walletChargeForOrder = chargeResult;
     }
 
     const fromOrderPlan = buildDelhiveryPackagesFromOrder(order);
@@ -200,6 +153,8 @@ const assignDelhiveryCodOrders = async (
       packagesByOrder[String(order._id)] ||
       item.packages ||
       fromOrderPlan.packages;
+
+    await cleanupLegacyDelhiveryStateForOrder(order._id);
 
     const manifestResult = await manifestDelhiveryCodOrder({
       orderId: order._id,
@@ -214,29 +169,13 @@ const assignDelhiveryCodOrders = async (
     });
 
     if (!manifestResult.success) {
-      const walletAction = resolveDelhiveryManifestWalletAction(manifestResult);
-
-      if (walletDebited && walletAction.reverse) {
-        await reverseDelhiveryShipmentDebitIfNeeded({
-          orderId: order._id,
-          companyID: order.companyID,
-          externalOrderId: order.externalOrderId,
-          createdBy: user?.id || null,
-        });
-      } else if (walletDebited && walletAction.reconcile) {
-        const DelhiveryShipmentManifest = require("../models/delhiveryShipmentManifest.model");
-        const manifestDoc = await DelhiveryShipmentManifest.findOne({
-          orderId: order._id,
-        }).select("_id");
-        await recordDelhiveryWalletInconsistency({
-          manifestId: manifestDoc?._id,
-          orderId: order._id,
-          reason:
-            manifestResult.error ||
-            "Wallet debited before manifestation; outcome uncertain. Manual wallet/shipment reconciliation required.",
-          walletDebited: true,
-        });
-      }
+      const manifestDoc = await DelhiveryShipmentManifest.findOne({
+        orderId: order._id,
+      }).lean();
+      const userError = formatDelhiveryUserError(
+        manifestDoc || { lastError: manifestResult.error },
+        manifestResult.error
+      );
 
       updatedOrders.push({
         orderId: order._id,
@@ -244,11 +183,52 @@ const assignDelhiveryCodOrders = async (
         mongoOrderId: order._id,
         consigneeName: order.consigneeName,
         destinationPincode: serviceabilityPincode,
-        error: manifestResult.error,
-        uncertain: manifestResult.uncertain,
-        reconciliationRequired: manifestResult.reconciliationRequired,
+        error: userError,
+        inProgress: manifestResult.inProgress,
       });
       continue;
+    }
+
+    if (walletChargeForOrder) {
+      const debitResult = await debitForOrder({
+        companyID: order.companyID,
+        orderId: order._id,
+        amount: walletChargeForOrder.amount,
+        description: `Shipment charge for order ${order.externalOrderId} (${service})`,
+        createdBy: user?.id || null,
+        meta: {
+          service,
+          zone: walletChargeForOrder.zone,
+          externalOrderId: order.externalOrderId,
+          chargeableWeight: walletChargeForOrder.chargeableWeight,
+          baseAmount: walletChargeForOrder.baseAmount,
+          gstAmount: walletChargeForOrder.gstAmount,
+          gstPercent: walletChargeForOrder.gstPercent,
+          displayDescription: "Shipment Manifested",
+          courier: "Delhivery",
+          awbNumber: manifestResult.awbNumber,
+        },
+      });
+
+      if (!debitResult.success) {
+        updatedOrders.push({
+          orderId: order._id,
+          orderNumber: order.externalOrderId,
+          consigneeName: order.consigneeName,
+          destinationPincode: serviceabilityPincode,
+          awbNumber: manifestResult.awbNumber,
+          error:
+            debitResult.message ||
+            "Shipment created on Delhivery but wallet debit failed. Contact support.",
+        });
+        continue;
+      }
+
+      await syncOrderWalletDebitFields({
+        order,
+        chargeAmount: walletChargeForOrder.amount,
+        transaction: debitResult.transaction,
+      });
     }
 
     updatedOrders.push({
@@ -266,7 +246,7 @@ const assignDelhiveryCodOrders = async (
     });
   }
 
-  const successCount = updatedOrders.filter((o) => o.awbNumber).length;
+  const successCount = updatedOrders.filter((o) => o.awbNumber && !o.error).length;
   const failedCount = updatedOrders.filter((o) => o.error).length;
   const firstError = updatedOrders.find((o) => o.error)?.error;
 

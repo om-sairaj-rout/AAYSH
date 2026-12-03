@@ -4,27 +4,20 @@ const { isValidAwbNumber } = require("./delhiveryWaybillApi");
 
 const MAX_HISTORY = 30;
 
+const { availableClaimFilter } = require("./delhiveryAwbAssignment");
+
 const countByStatus = async () => {
-  const [available, reserved, assigned, used, booked, failed, total] =
-    await Promise.all([
-      DelhiveryAwb.countDocuments({ status: "available" }),
-      DelhiveryAwb.countDocuments({ status: "reserved" }),
-      DelhiveryAwb.countDocuments({ status: "assigned" }),
-      DelhiveryAwb.countDocuments({ status: "used" }),
-      DelhiveryAwb.countDocuments({ status: "booked" }),
-      DelhiveryAwb.countDocuments({ status: "failed" }),
-      DelhiveryAwb.countDocuments({}),
-    ]);
+  const [available, booked, total] = await Promise.all([
+    DelhiveryAwb.countDocuments(availableClaimFilter),
+    DelhiveryAwb.countDocuments({ status: "booked" }),
+    DelhiveryAwb.countDocuments({}),
+  ]);
 
   return {
     available,
-    reserved,
-    assigned,
-    used,
     booked,
-    failed,
     total,
-    used_or_assigned: assigned + used + booked,
+    used_or_assigned: booked,
   };
 };
 

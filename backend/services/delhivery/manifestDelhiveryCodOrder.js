@@ -11,10 +11,10 @@ const {
   buildMpsPayload,
 } = require("./buildDelhiveryShipmentPayload");
 const {
-  reserveDelhiveryAwbsForOrder,
-  releaseReservedDelhiveryAwbs,
+  claimDelhiveryAwbsForOrder,
+  releaseClaimedDelhiveryAwbs,
   markDelhiveryAwbsBooked,
-} = require("./delhiveryAwbReservation");
+} = require("./delhiveryAwbAssignment");
 const { resolveDelhiveryShippingMode } = require("../../constants/delhiveryShippingMode");
 const {
   assertUserCanAccessOrder,
@@ -27,26 +27,21 @@ const {
   updateManifestWithLock,
   finalizeManifestWithLock,
   markCmuRequestSent,
-  RECONCILIATION_MESSAGE,
 } = require("./delhiveryManifestLock");
-const {
-  shouldReleaseReservedAwbsOnManifestCatch,
-} = require("../../utils/delhiveryManifestWalletPolicy");
-const {
-  recordDelhiveryWalletInconsistency,
-} = require("../../utils/delhiveryWalletReconciliation");
+const { formatDelhiveryUserError } = require("./delhiveryUserFacingErrors");
+const { verifyDelhiveryWaybillsExist } = require("./delhiveryCmuOutcomeVerify");
 const { resolveConfiguredOperatorCompanyID } = require("../../utils/operatorCompany");
+const { buildTerminalFailureManifestPatch } = require("./delhiveryManifestRetryState");
+const { LOCK_TTL_MS } = require("./delhiveryManifestLock");
 
-const preCmuManifestFailure = (error, extra = {}) => ({
+const manifestFailure = (error, extra = {}) => ({
   success: false,
   error,
-  definiteFailure: true,
-  walletShouldReverse: true,
   ...extra,
 });
 
-const confirmReservedPackagesInResponse = (packageResults, reservedAwbs) => {
-  const expected = reservedAwbs.map((r) => String(r.awbNumber));
+const confirmPackagesInResponse = (packageResults, claimedAwbs) => {
+  const expected = claimedAwbs.map((r) => String(r.awbNumber));
   if (!Array.isArray(packageResults) || !packageResults.length) {
     return { ok: false, reason: "NO_PACKAGE_RESULTS" };
   }
@@ -91,6 +86,82 @@ const loadPickupLocation = async ({ pickupLocationId, operatorCompanyID }) => {
   return location;
 };
 
+const completeDelhiveryBooking = async ({
+  order,
+  pickupLocation,
+  service,
+  pickupDate,
+  pickupTime,
+  notes,
+  type,
+  claimedAwbs,
+  apiPayload,
+  apiResult,
+  manifest,
+  lockOwnerToken,
+}) => {
+  const expectedWaybills = claimedAwbs.map((r) => r.awbNumber);
+  await markDelhiveryAwbsBooked(expectedWaybills, order._id);
+
+  const parsedPickupDate = parseISODateOnly(pickupDate);
+  const masterAwb = claimedAwbs[0].awbNumber;
+  const childAwbs = claimedAwbs.slice(1).map((r) => r.awbNumber);
+
+  await Shipping.updateOne(
+    { orderId: order._id },
+    {
+      $set: {
+        awbNumber: masterAwb,
+        courierName: "Delhivery",
+        courierId: null,
+        serviceType: service,
+        pickupDate: parsedPickupDate,
+        requestedPickupDate: parsedPickupDate,
+        pickupTime,
+        pickupInstructions: notes,
+        pickupLocation: pickupLocation.facilityName,
+        pickupStatus: "Scheduled",
+        shippingStatus: "Booked",
+        bookedAt: now(),
+        totalWeight: order.chargeableWeight || order.weight || 0,
+        delhiveryManifestStatus: "success",
+        delhiveryShipmentType: type,
+        delhiveryMasterAwb: masterAwb,
+        delhiveryChildAwbs: childAwbs,
+        delhiveryPickupLocationId: pickupLocation._id,
+        delhiveryPickupFacilityName: pickupLocation.facilityName,
+        delhiveryManifestedAt: now(),
+      },
+    },
+    { upsert: false }
+  );
+
+  await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
+    manifestStatus: "success",
+    manifestedAt: now(),
+    masterAwb,
+    childAwbs,
+    httpStatus: apiResult?.http_status,
+    lastError: "",
+    delhiveryResponse: sanitizeDelhiveryResponseForStorage(apiResult?.raw),
+    packages: claimedAwbs.map((r, idx) => ({
+      waybill: r.awbNumber,
+      weightGrams: Number(apiPayload.shipments?.[idx]?.weight) || 0,
+      delhiveryStatus: "Success",
+    })),
+  });
+
+  return {
+    success: true,
+    awbNumber: masterAwb,
+    childAwbs,
+    shipmentType: type,
+    courier: "Delhivery",
+    serviceType: service,
+    pickupFacilityName: pickupLocation.facilityName,
+  };
+};
+
 const manifestDelhiveryCodOrder = async ({
   orderId,
   user,
@@ -105,30 +176,30 @@ const manifestDelhiveryCodOrder = async ({
   const service = String(serviceType || "").toLowerCase();
   const modeCheck = resolveDelhiveryShippingMode(service);
   if (!modeCheck.ok) {
-    return preCmuManifestFailure(modeCheck.message);
+    return manifestFailure(modeCheck.message);
   }
 
   const order = await Order.findById(orderId).lean();
   const access = assertUserCanAccessOrder(order, user);
   if (!access.ok) {
-    return preCmuManifestFailure(access.message);
+    return manifestFailure(access.message);
   }
 
   const shipping = await Shipping.findOne({ orderId: order._id }).lean();
   if (shipping?.awbNumber && shipping?.delhiveryManifestStatus === "success") {
     return {
-      success: false,
-      error: "Order is already manifested with Delhivery.",
+      success: true,
+      duplicate: true,
       awbNumber: shipping.awbNumber,
+      childAwbs: shipping.delhiveryChildAwbs || [],
+      shipmentType: shipping.delhiveryShipmentType,
     };
   }
 
   if (shipping?.awbNumber && shipping?.courierName === "Delhivery") {
-    return {
-      success: false,
-      error: "AWB already assigned on this shipment.",
+    return manifestFailure("AWB already assigned on this shipment.", {
       awbNumber: shipping.awbNumber,
-    };
+    });
   }
 
   const companyID = String(order.companyID || "").trim().toUpperCase();
@@ -137,7 +208,7 @@ const manifestDelhiveryCodOrder = async ({
   try {
     operatorCompanyID = resolveConfiguredOperatorCompanyID();
   } catch (configErr) {
-    return preCmuManifestFailure(configErr.message, {
+    return manifestFailure(configErr.message, {
       error_code: configErr.code || "OPERATOR_COMPANY_NOT_CONFIGURED",
     });
   }
@@ -149,11 +220,24 @@ const manifestDelhiveryCodOrder = async ({
       operatorCompanyID,
     });
   } catch (pickupErr) {
-    return preCmuManifestFailure(
+    return manifestFailure(
       pickupErr.message || "Delhivery pickup location validation failed.",
       { error_code: pickupErr.code }
     );
   }
+
+  const {
+    validateDelhiveryConsigneePhone,
+  } = require("./delhiveryConsigneePhone");
+  const phoneCheck = validateDelhiveryConsigneePhone(order);
+  if (!phoneCheck.ok) {
+    return manifestFailure(phoneCheck.message, { error_code: "VALIDATION_ERROR" });
+  }
+
+  const {
+    cleanupLegacyDelhiveryStateForOrder,
+  } = require("./delhiveryLegacyOrderCleanup");
+  await cleanupLegacyDelhiveryStateForOrder(order._id);
 
   const precheck = await runDelhiveryCodPrecheck({
     destinationPincode: order.destinationPincode,
@@ -164,7 +248,7 @@ const manifestDelhiveryCodOrder = async ({
   });
 
   if (!precheck.skipped && precheck.can_proceed === false) {
-    return preCmuManifestFailure(
+    return manifestFailure(
       precheck.message ||
         "Delhivery COD is not serviceable for this destination."
     );
@@ -177,56 +261,33 @@ const manifestDelhiveryCodOrder = async ({
   );
 
   if (!lockResult.locked) {
-    if (lockResult.duplicate && lockResult.manifest?.manifestStatus === "success") {
+    if (lockResult.duplicate && lockResult.awbNumber) {
       return {
         success: true,
         duplicate: true,
-        awbNumber: lockResult.manifest.masterAwb,
-        childAwbs: lockResult.manifest.childAwbs,
-        shipmentType: lockResult.manifest.shipmentType,
+        awbNumber: lockResult.awbNumber,
+        childAwbs: lockResult.manifest?.childAwbs || [],
+        shipmentType: lockResult.manifest?.shipmentType,
       };
     }
     if (lockResult.inProgress) {
-      return {
-        success: false,
-        error:
-          lockResult.message ||
-          "Delhivery manifestation is already in progress for this order.",
-        inProgress: true,
-        walletShouldReverse: false,
-      };
-    }
-    if (lockResult.uncertain || lockResult.reconciliationRequired) {
-      return {
-        success: false,
-        error:
-          lockResult.message ||
-          "Previous Delhivery request requires manual reconciliation before retry.",
-        manifestStatus:
-          lockResult.manifest?.manifestStatus || "reconciliation_required",
-        reconciliationRequired: true,
-        walletShouldReconcile: true,
-        walletShouldReverse: false,
-      };
-    }
-    return {
-      success: false,
-      error:
+      return manifestFailure(
         lockResult.message ||
-        "Could not acquire manifestation lock for this order.",
-      walletShouldReverse: false,
-      inProgress: true,
-    };
+          "Delhivery is still processing this shipment. Please try again in a moment.",
+        { inProgress: true }
+      );
+    }
+    return manifestFailure(
+      lockResult.message || "Could not start Delhivery shipment for this order.",
+      { inProgress: true }
+    );
   }
 
   const { manifest, lockOwnerToken } = lockResult;
   const type = String(shipmentType || "SPS").toUpperCase();
   let packageInputs = null;
-  let awbReservation = null;
+  let claimedAwbs = [];
   let apiPayload = null;
-  let reservedAwbs = [];
-  let cmuRequestWasMarked = false;
-  let cmuResponseIndicatesAcceptance = false;
 
   try {
     const [seller, company] = await Promise.all([
@@ -242,42 +303,42 @@ const manifestDelhiveryCodOrder = async ({
         );
       }
       packageInputs = splitCodAmountsForMps(packages, order.invoiceValue);
-      awbReservation = await reserveDelhiveryAwbsForOrder(
+      const awbClaim = await claimDelhiveryAwbsForOrder(
         order._id,
         packageInputs.length
       );
-      if (!awbReservation.success) {
-        throw Object.assign(new Error(awbReservation.message), {
+      if (!awbClaim.success) {
+        throw Object.assign(new Error(awbClaim.message), {
           code: "AWB_POOL_EMPTY",
         });
       }
-      reservedAwbs = awbReservation.awbs;
+      claimedAwbs = awbClaim.awbs;
       apiPayload = buildMpsPayload({
         order,
         seller,
         company,
         serviceType: service,
         pickupFacilityName: pickupLocation.facilityName,
-        reservedAwbs,
+        reservedAwbs: claimedAwbs,
         packageInputs,
       });
     } else {
       const spsPackage =
         Array.isArray(packages) && packages[0] ? packages[0] : null;
-      awbReservation = await reserveDelhiveryAwbsForOrder(order._id, 1);
-      if (!awbReservation.success) {
-        throw Object.assign(new Error(awbReservation.message), {
+      const awbClaim = await claimDelhiveryAwbsForOrder(order._id, 1);
+      if (!awbClaim.success) {
+        throw Object.assign(new Error(awbClaim.message), {
           code: "AWB_POOL_EMPTY",
         });
       }
-      reservedAwbs = awbReservation.awbs;
+      claimedAwbs = awbClaim.awbs;
       apiPayload = buildSpsPayload({
         order,
         seller,
         company,
         serviceType: service,
         pickupFacilityName: pickupLocation.facilityName,
-        waybill: reservedAwbs[0].awbNumber,
+        waybill: claimedAwbs[0].awbNumber,
         packageInput: spsPackage,
       });
     }
@@ -290,6 +351,7 @@ const manifestDelhiveryCodOrder = async ({
       requestSnapshot: {
         shipmentType: type,
         packageCount: type === "MPS" ? packageInputs.length : 1,
+        attemptWaybills: claimedAwbs.map((r) => r.awbNumber),
       },
     });
 
@@ -300,229 +362,173 @@ const manifestDelhiveryCodOrder = async ({
         { code: "LOCK_LOST" }
       );
     }
-    cmuRequestWasMarked = true;
 
     const apiResult = await createDelhiveryShipment(apiPayload);
+    const waybills = claimedAwbs.map((r) => r.awbNumber);
 
     if (apiResult.uncertain) {
+      const verify = await verifyDelhiveryWaybillsExist(waybills);
+      if (!verify.ok || verify.uncertain) {
+        await DelhiveryShipmentManifest.updateOne(
+          { _id: manifest._id, lockOwnerToken, manifestStatus: "running" },
+          {
+            $set: {
+              lockExpiresAt: new Date(Date.now() + LOCK_TTL_MS),
+              requestSnapshot: {
+                shipmentType: type,
+                packageCount: type === "MPS" ? packageInputs?.length || 1 : 1,
+                attemptWaybills: waybills,
+              },
+            },
+          }
+        );
+        return manifestFailure(
+          verify.message ||
+            apiResult.message ||
+            "Delhivery did not confirm shipment creation. Try again shortly.",
+          { inProgress: true }
+        );
+      }
+      if (verify.allExist) {
+        return completeDelhiveryBooking({
+          order,
+          pickupLocation,
+          service,
+          pickupDate,
+          pickupTime,
+          notes,
+          type,
+          claimedAwbs,
+          apiPayload,
+          apiResult,
+          manifest,
+          lockOwnerToken,
+        });
+      }
+      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
       await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-        manifestStatus: "reconciliation_required",
-        reconciliationRequired: true,
-        reconciliationNote:
-          "CMU request timed out or outcome unknown. Verify Delhivery before retry.",
-        lastError: apiResult.message || RECONCILIATION_MESSAGE,
-        httpStatus: apiResult.http_status || null,
-        masterAwb: reservedAwbs[0].awbNumber,
-        childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
+        ...buildTerminalFailureManifestPatch(
+          apiResult.message ||
+            "Delhivery shipment was not created after timeout."
+        ),
         delhiveryResponse: sanitizeDelhiveryResponseForStorage(apiResult.raw),
-        walletReconciliationRequired: true,
-        walletReconciliationReason:
-          "Wallet debited; CMU outcome uncertain after HTTP request.",
       });
-
-      return {
-        success: false,
-        uncertain: true,
-        reconciliationRequired: true,
-        walletShouldReconcile: true,
-        walletShouldReverse: false,
-        error: apiResult.message,
-        awbNumber: reservedAwbs[0].awbNumber,
-        childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
-      };
+      return manifestFailure(
+        apiResult.message ||
+          "Delhivery did not create this shipment. Please try again."
+      );
     }
 
     if (apiResult.api_error) {
-      await releaseReservedDelhiveryAwbs(reservedAwbs.map((r) => r.awbId));
+      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+      const userError = formatDelhiveryUserError(
+        { lastError: apiResult.message, delhiveryResponse: apiResult.raw },
+        apiResult.message
+      );
       await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-        manifestStatus: "failed",
-        lastError: apiResult.message,
+        ...buildTerminalFailureManifestPatch(userError),
         httpStatus: apiResult.http_status || null,
         delhiveryResponse: sanitizeDelhiveryResponseForStorage(apiResult.raw),
       });
 
-      return {
-        success: false,
-        error: apiResult.message,
-        error_code: apiResult.error_code,
-        definiteFailure: true,
-        walletShouldReverse: true,
-        reconciliationRequired: false,
-      };
+      return manifestFailure(userError, { error_code: apiResult.error_code });
     }
 
-    cmuResponseIndicatesAcceptance = true;
-
     const packageResults = apiResult.packages || [];
-    const packageConfirm = confirmReservedPackagesInResponse(
+    const packageConfirm = confirmPackagesInResponse(
       packageResults,
-      reservedAwbs
+      claimedAwbs
     );
 
     if (!packageConfirm.ok) {
+      const verify = await verifyDelhiveryWaybillsExist(waybills);
+      if (verify.ok && verify.allExist) {
+        return completeDelhiveryBooking({
+          order,
+          pickupLocation,
+          service,
+          pickupDate,
+          pickupTime,
+          notes,
+          type,
+          claimedAwbs,
+          apiPayload,
+          apiResult,
+          manifest,
+          lockOwnerToken,
+        });
+      }
+
+      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
       const unclearMessage =
         packageConfirm.reason === "NO_PACKAGE_RESULTS"
-          ? "Delhivery response did not include per-package confirmation."
-          : `Delhivery did not confirm package waybill ${packageConfirm.waybill || ""}.`.trim();
-
+          ? "Delhivery did not confirm shipment creation."
+          : `Delhivery did not confirm waybill ${packageConfirm.waybill || ""}.`.trim();
       await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-        manifestStatus: "reconciliation_required",
-        reconciliationRequired: true,
-        reconciliationNote:
-          "CMU response did not confirm all packages. Verify Delhivery dashboard.",
-        lastError: unclearMessage,
+        ...buildTerminalFailureManifestPatch(unclearMessage),
         delhiveryResponse: sanitizeDelhiveryResponseForStorage(apiResult.raw),
-        masterAwb: reservedAwbs[0].awbNumber,
-        childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
-        walletReconciliationRequired: true,
-        walletReconciliationReason:
-          "Wallet debited; CMU response did not confirm all packages.",
       });
-
-      return {
-        success: false,
-        uncertain: true,
-        reconciliationRequired: true,
-        walletShouldReconcile: true,
-        walletShouldReverse: false,
-        error: `${unclearMessage} AWBs kept reserved.`,
-        awbNumber: reservedAwbs[0].awbNumber,
-        childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
-      };
+      return manifestFailure(unclearMessage);
     }
 
-    const expectedWaybills = reservedAwbs.map((r) => r.awbNumber);
-
-    await markDelhiveryAwbsBooked(expectedWaybills, order._id);
-
-    const parsedPickupDate = parseISODateOnly(pickupDate);
-    const masterAwb = reservedAwbs[0].awbNumber;
-    const childAwbs = reservedAwbs.slice(1).map((r) => r.awbNumber);
-
-    await Shipping.updateOne(
-      { orderId: order._id },
-      {
-        $set: {
-          awbNumber: masterAwb,
-          courierName: "Delhivery",
-          courierId: null,
-          serviceType: service,
-          pickupDate: parsedPickupDate,
-          requestedPickupDate: parsedPickupDate,
-          pickupTime,
-          pickupInstructions: notes,
-          pickupLocation: pickupLocation.facilityName,
-          pickupStatus: "Scheduled",
-          shippingStatus: "Booked",
-          bookedAt: now(),
-          totalWeight: order.chargeableWeight || order.weight || 0,
-          delhiveryManifestStatus: "success",
-          delhiveryShipmentType: type,
-          delhiveryMasterAwb: masterAwb,
-          delhiveryChildAwbs: childAwbs,
-          delhiveryPickupLocationId: pickupLocation._id,
-          delhiveryPickupFacilityName: pickupLocation.facilityName,
-          delhiveryManifestedAt: now(),
-        },
-      },
-      { upsert: false }
-    );
-
-    await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-      manifestStatus: "success",
-      manifestedAt: now(),
-      masterAwb,
-      childAwbs,
-      httpStatus: apiResult.http_status,
-      lastError: "",
-      delhiveryResponse: sanitizeDelhiveryResponseForStorage(apiResult.raw),
-      packages: reservedAwbs.map((r, idx) => ({
-        waybill: r.awbNumber,
-        weightGrams: Number(apiPayload.shipments?.[idx]?.weight) || 0,
-        delhiveryStatus: "Success",
-      })),
+    return completeDelhiveryBooking({
+      order,
+      pickupLocation,
+      service,
+      pickupDate,
+      pickupTime,
+      notes,
+      type,
+      claimedAwbs,
+      apiPayload,
+      apiResult,
+      manifest,
+      lockOwnerToken,
     });
-
-    return {
-      success: true,
-      awbNumber: masterAwb,
-      childAwbs,
-      shipmentType: type,
-      courier: "Delhivery",
-      serviceType: service,
-      pickupFacilityName: pickupLocation.facilityName,
-    };
   } catch (err) {
-    const releaseAwbs = shouldReleaseReservedAwbsOnManifestCatch({
-      cmuRequestWasMarked,
-      cmuResponseIndicatesAcceptance,
-    });
-
-    if (releaseAwbs && reservedAwbs.length) {
-      await releaseReservedDelhiveryAwbs(reservedAwbs.map((r) => r.awbId));
-    }
-
-    const cmuMayHaveCreated =
-      cmuRequestWasMarked || cmuResponseIndicatesAcceptance;
-
-    if (lockOwnerToken && manifest?._id) {
-      if (cmuMayHaveCreated) {
+    if (claimedAwbs.length) {
+      const verify = await verifyDelhiveryWaybillsExist(
+        claimedAwbs.map((r) => r.awbNumber)
+      );
+      if (verify.ok && verify.allExist) {
         try {
-          await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-            manifestStatus: "reconciliation_required",
-            reconciliationRequired: true,
-            reconciliationNote:
-              "In-process failure after CMU may have reached Delhivery.",
-            lastError: err.message || RECONCILIATION_MESSAGE,
-            masterAwb: reservedAwbs[0]?.awbNumber || "",
-            childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
-            walletReconciliationRequired: true,
-            walletReconciliationReason:
-              "Wallet debited; manifestation failed after CMU was sent or accepted.",
+          return await completeDelhiveryBooking({
+            order,
+            pickupLocation,
+            service,
+            pickupDate,
+            pickupTime,
+            notes,
+            type,
+            claimedAwbs,
+            apiPayload: apiPayload || {},
+            apiResult: {},
+            manifest,
+            lockOwnerToken,
           });
         } catch {
-          await recordDelhiveryWalletInconsistency({
-            manifestId: manifest._id,
-            orderId: order._id,
-            reason:
-              "Wallet debited; CMU may have succeeded but manifest finalize lost lock.",
-            walletDebited: true,
-          });
+          // fall through
         }
-
-        return {
-          success: false,
-          uncertain: true,
-          reconciliationRequired: true,
-          walletShouldReconcile: true,
-          walletShouldReverse: false,
-          error: RECONCILIATION_MESSAGE,
-          error_code: err.code,
-          awbNumber: reservedAwbs[0]?.awbNumber,
-          childAwbs: reservedAwbs.slice(1).map((r) => r.awbNumber),
-        };
       }
+      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+    }
 
+    if (lockOwnerToken && manifest?._id) {
       try {
         await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
-          manifestStatus: "failed",
-          lastError: err.message || "Manifestation failed",
+          ...buildTerminalFailureManifestPatch(
+            err.message || "Delhivery shipment failed"
+          ),
         });
       } catch {
-        // Lock lost; another worker may own manifest state.
+        // lock lost
       }
     }
 
-    const preCmuError = !cmuMayHaveCreated;
-    return {
-      success: false,
-      error: err.message || "Delhivery manifestation failed",
+    return manifestFailure(err.message || "Delhivery shipment failed", {
       error_code: err.code,
-      definiteFailure: preCmuError && err.code !== "LOCK_LOST",
-      walletShouldReverse: preCmuError && err.code !== "LOCK_LOST",
-      walletShouldReconcile: false,
       inProgress: err.code === "LOCK_LOST",
-    };
+    });
   }
 };
 

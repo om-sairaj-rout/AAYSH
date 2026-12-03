@@ -83,7 +83,7 @@ const reverseDelhiveryShipmentDebitIfNeeded = async ({
     companyID: debitCompany,
     type: "credit",
     amount,
-    category: "refund_adjustment",
+    category: "order_refund",
     description: `Delhivery manifestation failed — reverse shipment charge for order ${externalOrderId || orderId}`,
     referenceType: REVERSAL_REFERENCE_TYPE,
     referenceId: orderObjectId,

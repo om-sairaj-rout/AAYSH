@@ -1,4 +1,5 @@
 const { delhiveryPostFormJson } = require("./delhiveryHttpClient");
+const { resolveDelhiveryCmuUserMessage } = require("./delhiveryCmuUserMessage");
 
 const CREATE_PATH = "/api/cmu/create.json";
 
@@ -70,9 +71,10 @@ const mapDelhiveryHttpResponse = (response) => {
       uncertain: true,
       error_code: "PARTIAL_MPS_FAILURE",
       http_status: response.status,
-      message:
-        extractErrorMessage(data) ||
-        "Delhivery partially accepted the shipment. Manual verification required.",
+      message: resolveDelhiveryCmuUserMessage(
+        data,
+        "Delhivery partially accepted the shipment. Verify before retry."
+      ),
       raw: data,
       packages: packageResults,
     };
@@ -83,21 +85,41 @@ const mapDelhiveryHttpResponse = (response) => {
       api_error: true,
       error_code: "CLIENT_ERROR",
       http_status: response.status,
-      message: extractErrorMessage(data) || "Delhivery rejected the shipment.",
+      message: resolveDelhiveryCmuUserMessage(
+        data,
+        "Delhivery rejected the shipment."
+      ),
+      raw: data,
+      packages: packageResults,
+    };
+  }
+
+  const allFailed =
+    packageResults.length > 0 && packageResults.every((p) => !p.success);
+
+  if (allFailed) {
+    return {
+      api_error: true,
+      error_code: "SHIPMENT_REJECTED",
+      http_status: response.status,
+      message: resolveDelhiveryCmuUserMessage(data),
       raw: data,
       packages: packageResults,
     };
   }
 
   if (!allSuccess) {
+    const definiteFail =
+      packageResults.length > 0 && packageResults.every((p) => !p.success);
     return {
       api_error: true,
-      uncertain: true,
-      error_code: "UNEXPECTED_RESPONSE",
+      uncertain: !definiteFail,
+      error_code: definiteFail ? "SHIPMENT_REJECTED" : "UNEXPECTED_RESPONSE",
       http_status: response.status,
-      message:
-        extractErrorMessage(data) ||
-        "Delhivery response did not confirm all packages.",
+      message: resolveDelhiveryCmuUserMessage(
+        data,
+        "Delhivery response did not confirm all packages."
+      ),
       raw: data,
       packages: packageResults,
     };
