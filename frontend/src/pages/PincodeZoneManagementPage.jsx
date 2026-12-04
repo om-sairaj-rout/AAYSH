@@ -24,7 +24,7 @@ const PincodeZoneManagementPage = () => {
 
   const { user } = useSelector((state) => state.auth);
 
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "pincodeZoneManagement", "write");
 
 
 

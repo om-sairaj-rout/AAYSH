@@ -70,7 +70,9 @@ const resolveCompanyFilterId = async ({ company_id, user_id }) => {
 const getAdminPickups = async (req, res) => {
   const started = Date.now();
   try {
-    const { tab = "today", search, user_id, company_id } = req.query;
+    const { tab = "today", search, user_id, company_id, from, to } = req.query;
+    const pickupFrom = from ? String(from).trim() : "";
+    const pickupTo = to ? String(to).trim() : "";
     const countsOnly =
       req.query.counts_only === "1" || req.query.counts_only === "true";
     const includeCounts =
@@ -95,8 +97,8 @@ const getAdminPickups = async (req, res) => {
     let counts = null;
     if (includeCounts) {
       const [shipmentCounts, scheduleCounts] = await Promise.all([
-        countShipmentTabs(companyFilterId),
-        countSchedulesByPickupTabs(scheduleScope),
+        countShipmentTabs(companyFilterId, pickupFrom, pickupTo),
+        countSchedulesByPickupTabs(scheduleScope, pickupFrom, pickupTo),
       ]);
       counts = addScheduleCounts(shipmentCounts, scheduleCounts);
     }
@@ -123,6 +125,8 @@ const getAdminPickups = async (req, res) => {
       skip,
       perPage,
       scheduleScope,
+      pickupFrom,
+      pickupTo,
     });
 
     const companies = includeCompanies ? await buildAdminCompanyOptions() : [];

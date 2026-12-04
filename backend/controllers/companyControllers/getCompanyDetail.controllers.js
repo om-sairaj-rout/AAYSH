@@ -20,7 +20,7 @@ const getCompanyDetail = async (req, res) => {
     const isSameCompany = req.user.companyID === companyID;
     const canViewAllCompanies =
       isUnrestrictedAdmin(req.user) ||
-      userCanAccess(req.user, "companies", "read");
+      userCanAccess(req.user, "registrationOverview", "read");
 
     if (!canViewAllCompanies && !isSameCompany) {
       return res.status(403).json({

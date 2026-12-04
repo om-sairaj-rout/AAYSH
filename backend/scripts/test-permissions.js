@@ -2,6 +2,7 @@ const {
   resolvePermissions,
   canAccess,
   userCanAccess,
+  isUnrestrictedAdmin,
 } = require("../utils/permissions");
 
 const { ALL_SECTION_KEYS, ADMIN_ONLY_SECTION_KEYS } = require("../constants/permissions");
@@ -18,54 +19,57 @@ const assert = (condition, message) => {
   console.error(`FAIL: ${message}`);
 };
 
-const viewer = resolvePermissions("viewer", {}, { userRole: "user" });
-const operator = resolvePermissions("operator", {}, { userRole: "user" });
-const owner = resolvePermissions("owner", {}, { userRole: "user" });
-
 const companySections = ALL_SECTION_KEYS.filter(
   (section) => !ADMIN_ONLY_SECTION_KEYS.includes(section)
 );
 
+const viewerEmpty = resolvePermissions("viewer", {}, {
+  userRole: "user",
+  isOwner: false,
+});
 companySections.forEach((section) => {
-  assert(canAccess(viewer, section, "read"), `viewer can read ${section}`);
-  assert(!canAccess(viewer, section, "write"), `viewer cannot write ${section}`);
+  assert(!canAccess(viewerEmpty, section, "read"), `viewer with empty stored cannot read ${section}`);
+});
+
+const owner = resolvePermissions("owner", {}, { userRole: "user", isOwner: true });
+companySections.forEach((section) => {
+  assert(canAccess(owner, section, "read"), `owner can read ${section}`);
+  assert(canAccess(owner, section, "write"), `owner can write ${section}`);
 });
 
 ADMIN_ONLY_SECTION_KEYS.forEach((section) => {
-  assert(!canAccess(viewer, section, "read"), `viewer cannot read admin section ${section}`);
-  assert(!canAccess(owner, section, "write"), `owner cannot write admin section ${section}`);
+  assert(!canAccess(owner, section, "read"), `company owner cannot read admin section ${section}`);
 });
 
-assert(canAccess(operator, "orders", "write"), "operator can write orders");
-assert(canAccess(operator, "team", "read") === false, "operator cannot read team");
-assert(!canAccess(operator, "team", "write"), "operator cannot write team");
-
-assert(canAccess(owner, "orders", "write"), "owner can write orders");
-assert(canAccess(owner, "team", "write"), "owner can write team");
-assert(!canAccess(owner, "update", "read"), "owner cannot access update section");
+const operatorEmpty = resolvePermissions("operator", {}, {
+  userRole: "user",
+  isOwner: false,
+});
+assert(!canAccess(operatorEmpty, "allOrders", "write"), "operator with empty stored cannot write allOrders");
+assert(!canAccess(operatorEmpty, "teamManagement", "read"), "operator with empty stored cannot read teamManagement");
 
 const readOnlyOrders = resolvePermissions(
   "operator",
   { orders: { read: true, write: false } },
-  { userRole: "user" }
+  { userRole: "user", isOwner: false }
 );
-assert(canAccess(readOnlyOrders, "orders", "read"), "custom read-only orders: read allowed");
-assert(!canAccess(readOnlyOrders, "orders", "write"), "custom read-only orders: write denied");
+assert(canAccess(readOnlyOrders, "allOrders", "read"), "legacy orders maps to allOrders read");
+assert(!canAccess(readOnlyOrders, "allOrders", "write"), "legacy orders read-only denies write");
 
 const readDoesNotGrantWrite = resolvePermissions(
   "viewer",
-  { orders: { read: true, write: false } },
-  { userRole: "user" }
+  { allOrders: { read: true, write: false } },
+  { userRole: "user", isOwner: false }
 );
 assert(
-  !canAccess(readDoesNotGrantWrite, "orders", "write"),
+  !canAccess(readDoesNotGrantWrite, "allOrders", "write"),
   "read permission must not grant write permission"
 );
 
 const pickupOnlyStored = resolvePermissions(
   "operator",
   { pickup: { read: true, write: false } },
-  { userRole: "user" }
+  { userRole: "user", isOwner: false }
 );
 assert(
   canAccess(pickupOnlyStored, "reversePickup", "read"),
@@ -76,9 +80,14 @@ assert(
   "reversePickup inherits pickup write denial when not explicitly stored"
 );
 
+const operatorPartial = resolvePermissions(
+  "operator",
+  { allOrders: { read: true, write: true }, wallet: { read: true, write: false } },
+  { userRole: "user", isOwner: false }
+);
 assert(
-  canAccess(operator, "reversePickup", "write"),
-  "operator can write reversePickup by default"
+  !canAccess(operatorPartial, "pickupManagement", "read"),
+  "partial stored permissions must not fall back to role defaults"
 );
 
 const ownerWithTamperedAdminPerms = resolvePermissions(
@@ -87,44 +96,95 @@ const ownerWithTamperedAdminPerms = resolvePermissions(
     update: { read: true, write: true },
     companies: { read: true, write: true },
   },
-  { userRole: "user" }
+  { userRole: "user", isOwner: true }
 );
 assert(
-  !canAccess(ownerWithTamperedAdminPerms, "update", "read"),
-  "stored admin permissions are stripped for company users"
+  !canAccess(ownerWithTamperedAdminPerms, "awbManagement", "read"),
+  "stored admin permissions are stripped for company users on resolve"
 );
 
-const companyUser = {
+const companyOwnerUser = {
   role: "user",
+  companyRole: "owner",
   permissions: ownerWithTamperedAdminPerms,
 };
 assert(
-  !userCanAccess(companyUser, "companies", "read"),
-  "userCanAccess blocks admin sections for role=user"
+  userCanAccess(companyOwnerUser, "allOrders", "write"),
+  "owner bypass grants allOrders write"
+);
+assert(
+  !userCanAccess(companyOwnerUser, "registrationOverview", "read"),
+  "userCanAccess blocks admin sections for company owner"
 );
 
-const delegatedAdmin = {
+const unrestrictedAdmin = {
   role: "admin",
+  permissionsManaged: false,
+  companyRole: "owner",
+  permissions: {},
+};
+assert(isUnrestrictedAdmin(unrestrictedAdmin), "platform admin owner is unrestricted");
+assert(
+  userCanAccess(unrestrictedAdmin, "awbManagement", "write"),
+  "unrestricted admin has full access"
+);
+
+const delegatedLimited = {
+  role: "admin",
+  companyRole: "operator",
   permissionsManaged: true,
-  permissions: resolvePermissions("operator", {}, {
-    permissionsManaged: true,
-    userRole: "admin",
-  }),
+  permissions: resolvePermissions(
+    "operator",
+    {
+      allOrders: { read: true, write: true },
+      wallet: { read: true, write: true },
+    },
+    { permissionsManaged: true, userRole: "admin", isOwner: false }
+  ),
+};
+assert(userCanAccess(delegatedLimited, "allOrders", "read"), "delegated admin can read granted allOrders");
+assert(userCanAccess(delegatedLimited, "wallet", "write"), "delegated admin can write granted wallet");
+assert(
+  !userCanAccess(delegatedLimited, "awbManagement", "read"),
+  "delegated admin cannot access unassigned admin sections"
+);
+
+const delegatedAdminLegacy = {
+  role: "admin",
+  companyRole: "operator",
+  permissionsManaged: true,
+  permissions: resolvePermissions(
+    "operator",
+    { update: { read: true, write: true } },
+    { permissionsManaged: true, userRole: "admin", isOwner: false }
+  ),
 };
 assert(
-  userCanAccess(
+  userCanAccess(delegatedAdminLegacy, "awbManagement", "write"),
+  "delegated admin can access assigned admin sections via legacy update group"
+);
+
+const companyMemberLimited = {
+  role: "user",
+  companyRole: "operator",
+  permissions: resolvePermissions(
+    "operator",
     {
-      ...delegatedAdmin,
-      permissions: resolvePermissions(
-        "operator",
-        { update: { read: true, write: true } },
-        { permissionsManaged: true, userRole: "admin" }
-      ),
+      allOrders: { read: true, write: true },
+      pickupManagement: { read: true, write: false },
     },
-    "update",
-    "write"
+    { userRole: "user", isOwner: false }
   ),
-  "delegated admin can access assigned admin sections"
+};
+assert(userCanAccess(companyMemberLimited, "allOrders", "write"), "company member can write granted orders");
+assert(userCanAccess(companyMemberLimited, "pickupManagement", "read"), "company member can read granted pickup");
+assert(
+  !userCanAccess(companyMemberLimited, "pickupManagement", "write"),
+  "company member write denied when only read granted"
+);
+assert(
+  !userCanAccess(companyMemberLimited, "wallet", "read"),
+  "company member cannot access unassigned wallet"
 );
 
 console.log(`Permission tests: ${passed} passed, ${failed} failed`);

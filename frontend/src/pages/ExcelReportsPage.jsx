@@ -12,8 +12,8 @@ import { toast } from '../utils/toast';
 
 const ExcelReportsPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "upload", "write");
-  const canUploadPod = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "uploadReport", "write");
+  const canUploadPod = canAccess(user, "updateStatus", "write");
   const [companies, setCompanies] = useState([]);
   const [podAwb, setPodAwb] = useState("");
   const [podUploading, setPodUploading] = useState(false);

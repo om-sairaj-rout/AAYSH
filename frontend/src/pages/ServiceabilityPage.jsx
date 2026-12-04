@@ -20,7 +20,7 @@ import { toast } from '../utils/toast';
 
 const ServiceabilityPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "serviceabilityManagement", "write");
   const [couriers, setCouriers] = useState([]);
   const [isCourierModalOpen, setIsCourierModalOpen] = useState(false);
   const [newCourierName, setNewCourierName] = useState('');

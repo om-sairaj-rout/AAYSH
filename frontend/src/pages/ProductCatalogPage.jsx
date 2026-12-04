@@ -54,7 +54,7 @@ const ProductCatalogPage = () => {
   const navigate = useNavigate();
   const { user } = useSelector((state) => state.auth);
   const hasGlobalAccess = hasGlobalDataAccess(user);
-  const canWrite = canAccess(user, "orders", "write");
+  const canWrite = canAccess(user, "productCatalog", "write");
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);

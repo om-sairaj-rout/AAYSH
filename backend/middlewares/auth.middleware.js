@@ -49,6 +49,7 @@ const checkAuth = async (req, res, next) => {
             {
               permissionsManaged: userRecord.permissionsManaged,
               userRole: userRecord.role,
+              isOwner: userRecord.companyRole === "owner",
             }
         );
 

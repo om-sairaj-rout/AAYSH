@@ -32,7 +32,7 @@ const SERVICE_ICONS = {
 
 const RateManagementPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "rateManagement", "write");
   const [activeService, setActiveService] = useState("surface");
   const [slabs, setSlabs] = useState([]);
   const [selectedIndex, setSelectedIndex] = useState(0);

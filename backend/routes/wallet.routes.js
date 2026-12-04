@@ -4,6 +4,7 @@ const { checkAuth, checkPermission } = require("../middlewares/auth.middleware")
 const {
   getWalletOverview,
   getWalletTransactions,
+  getWalletTransactionFilterOptions,
   getWalletRecharges,
   initiateWalletRecharge,
   verifyWalletRecharge,
@@ -15,56 +16,63 @@ const {
 walletRouter.get(
   "/wallet",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("wallet", "read"),
   getWalletOverview
 );
 
 walletRouter.get(
   "/wallet/transactions",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("wallet", "read"),
   getWalletTransactions
+);
+
+walletRouter.get(
+  "/wallet/transactions/filter-options",
+  checkAuth,
+  checkPermission("wallet", "read"),
+  getWalletTransactionFilterOptions
 );
 
 walletRouter.get(
   "/wallet/recharges",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("wallet", "read"),
   getWalletRecharges
 );
 
 walletRouter.post(
   "/wallet/recharges",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("wallet", "write"),
   initiateWalletRecharge
 );
 
 walletRouter.post(
   "/wallet/recharges/verify",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("wallet", "write"),
   verifyWalletRecharge
 );
 
 walletRouter.post(
   "/wallet/recharges/cancel",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("wallet", "write"),
   cancelWalletRecharge
 );
 
 walletRouter.post(
   "/wallet/admin/adjust",
   checkAuth,
-  checkPermission("settings", "write"),
+  checkPermission("wallet", "write"),
   adminWalletAdjust
 );
 
 walletRouter.patch(
   "/companies/:companyID/wallet-settings",
   checkAuth,
-  checkPermission("settings", "write"),
+  checkPermission("wallet", "write"),
   updateCompanyWalletSetting
 );
 

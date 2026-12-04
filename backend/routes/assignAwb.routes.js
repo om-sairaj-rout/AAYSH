@@ -20,14 +20,14 @@ const assignAwbExternalController = require(
 assignAwbRouter.post(
   "/shipping/assign-awb",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("awbManagement", "write"),
   assignAwbToOrdersController
 );
 
 assignAwbRouter.post(
   "/external/shipping/assign-awb",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("awbManagement", "write"),
   assignAwbExternalController
 );
 

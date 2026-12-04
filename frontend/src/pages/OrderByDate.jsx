@@ -8,6 +8,7 @@ import { saveAs } from "file-saver";
 import { toast } from '../utils/toast';
 import { formatDisplayDate } from "../utils/dateTime";
 import { hasGlobalDataAccess } from "../utils/permissions";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 
 const HIDDEN_TABLE_KEYS = new Set([
   "_id",
@@ -97,17 +98,8 @@ const OrderByDateInfo = () => {
       return;
     }
 
-    let formattedFrom = fromDate;
-    let formattedTo = toDate;
-
-    if (fromDate.includes("/")) {
-      const [fDay, fMonth, fYear] = fromDate.split("/");
-      formattedFrom = `${fYear}-${fMonth}-${fDay}`;
-    }
-    if (toDate.includes("/")) {
-      const [tDay, tMonth, tYear] = toDate.split("/");
-      formattedTo = `${tYear}-${tMonth}-${tDay}`;
-    }
+    const formattedFrom = fromDate;
+    const formattedTo = toDate;
 
     if (new Date(formattedFrom) > new Date(formattedTo)) {
       toast.validation("From date cannot be greater than To date");
@@ -351,37 +343,32 @@ const OrderByDateInfo = () => {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end border-b border-gray-200 pb-6">
-        <div className="space-y-1">
-          <label className="text-sm font-semibold text-red-700">From Date</label>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-full p-2 border border-gray-300 rounded-md outline-none"
-          />
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-sm font-semibold text-red-700">To Date</label>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-full p-2 border border-gray-300 rounded-md outline-none"
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 pb-6 overflow-visible">
+        <OrderDateRangePicker
+          fromDate={fromDate}
+          toDate={toDate}
+          emptyLabel="Order date range"
+          dropdownAlign="start"
+          className="w-full sm:w-auto"
+          onChange={({ from, to }) => {
+            setFromDate(from || "");
+            setToDate(to || "");
+            setCurrentPage(1);
+            setHasFetched(false);
+          }}
+        />
 
         {hasGlobalAccess && (
-          <div className="space-y-1">
-            <label className="text-sm font-semibold text-red-700">Company</label>
+          <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 min-w-[200px]">
+            <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Company:</span>
             <select
               value={selectedCompany}
               onChange={(e) => {
                 setSelectedCompany(e.target.value);
                 setCurrentPage(1);
+                setHasFetched(false);
               }}
-              className="w-full p-2 border border-gray-300 rounded-md outline-none bg-white"
+              className="bg-transparent text-xs font-semibold text-slate-700 outline-none cursor-pointer w-full max-w-[240px]"
             >
               <option value="ALL">All Companies</option>
               {companiesList.map((company) => (
@@ -391,6 +378,22 @@ const OrderByDateInfo = () => {
               ))}
             </select>
           </div>
+        )}
+
+        {(fromDate || toDate) && (
+          <button
+            type="button"
+            onClick={() => {
+              setFromDate("");
+              setToDate("");
+              setCurrentPage(1);
+              setHasFetched(false);
+              setTableData([]);
+            }}
+            className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition-colors"
+          >
+            Clear date range
+          </button>
         )}
 
         <button

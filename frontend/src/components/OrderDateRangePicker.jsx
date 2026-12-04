@@ -56,6 +56,8 @@ export default function OrderDateRangePicker({
   onChange,
   emptyLabel = "Order date range",
   ariaLabel = "Order date range",
+  className = "",
+  dropdownAlign = "end",
 }) {
   const [open, setOpen] = useState(false);
   const [viewDate, setViewDate] = useState(() => parseYmd(fromDate) || new Date());
@@ -144,24 +146,29 @@ export default function OrderDateRangePicker({
     year: "numeric",
   });
 
+  const dropdownPositionClass =
+    dropdownAlign === "start"
+      ? "left-0 right-auto"
+      : "right-0 left-auto max-sm:left-0 max-sm:right-auto";
+
   return (
-    <div className="relative" ref={rootRef}>
+    <div className={`relative min-w-0 max-w-full shrink ${className}`} ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors min-w-[11rem]"
+        className="flex items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors w-full max-w-[16rem] min-w-0"
         aria-expanded={open}
         aria-haspopup="dialog"
       >
         <Calendar size={14} className="text-slate-500 shrink-0" />
-        <span className="truncate">
+        <span className="truncate min-w-0">
           {formatTriggerLabelWithFallback(fromDate, toDate, emptyLabel)}
         </span>
       </button>
 
       {open && (
         <div
-          className="absolute right-0 z-30 mt-2 w-[280px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+          className={`absolute ${dropdownPositionClass} z-50 mt-2 w-[min(280px,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-lg`}
           role="dialog"
           aria-label={ariaLabel}
         >

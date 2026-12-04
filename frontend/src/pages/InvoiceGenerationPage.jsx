@@ -53,7 +53,7 @@ const currentBillingMonth = () => {
 
 const InvoiceGenerationPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "invoiceGeneration", "write");
   const fileInputRef = useRef(null);
   const excelFileInputRef = useRef(null);
 

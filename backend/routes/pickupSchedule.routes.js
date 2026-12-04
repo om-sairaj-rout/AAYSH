@@ -16,28 +16,28 @@ const completePickupSchedule = require("../controllers/pickupScheduleControllers
 pickupScheduleRouter.post(
   "/pickup-schedules",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   createPickupSchedule
 );
 
 pickupScheduleRouter.get(
   "/pickup-schedules",
   checkAuth,
-  checkPermission("pickup", "read"),
+  checkPermission("pickupManagement", "read"),
   getPickupSchedules
 );
 
 pickupScheduleRouter.put(
   "/pickup-schedules/:id/cancel",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   cancelPickupSchedule
 );
 
 pickupScheduleRouter.put(
   "/pickup-schedules/:id/reschedule",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   reschedulePickupSchedule
 );
 

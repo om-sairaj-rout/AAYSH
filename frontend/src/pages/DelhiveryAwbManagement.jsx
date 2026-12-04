@@ -20,7 +20,7 @@ const formatDate = (value) => {
 
 const DelhiveryAwbManagement = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "delhiveryAwbPool", "write");
 
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);

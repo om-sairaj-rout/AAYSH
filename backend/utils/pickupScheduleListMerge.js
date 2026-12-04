@@ -225,16 +225,28 @@ const buildScheduleAdminVisibilityMatch = () => ({
   ],
 });
 
-const buildSchedulePickupFilter = ({ tab, search, baseScope = {} }) => {
+const { applyPickupDateRangeToMatch } = require("./pickupDateRangeFilter");
+
+const buildSchedulePickupFilter = ({
+  tab,
+  search,
+  baseScope = {},
+  pickupFrom,
+  pickupTo,
+}) => {
   if (tab === "failed") {
     return null;
   }
 
-  const filter = {
-    ...baseScope,
-    ...buildScheduleTabMatch(tab),
-    ...buildScheduleAdminVisibilityMatch(),
-  };
+  const filter = applyPickupDateRangeToMatch(
+    {
+      ...baseScope,
+      ...buildScheduleTabMatch(tab),
+      ...buildScheduleAdminVisibilityMatch(),
+    },
+    pickupFrom,
+    pickupTo
+  );
 
   const searchFilter = buildScheduleSearchFilter(search);
   if (searchFilter) {
@@ -326,8 +338,20 @@ const enrichScheduleItems = async (visibleItems) => {
   );
 };
 
-const countSchedulesForPickupTab = async ({ tab, search, baseScope = {} }) => {
-  const filter = buildSchedulePickupFilter({ tab, search, baseScope });
+const countSchedulesForPickupTab = async ({
+  tab,
+  search,
+  baseScope = {},
+  pickupFrom,
+  pickupTo,
+}) => {
+  const filter = buildSchedulePickupFilter({
+    tab,
+    search,
+    baseScope,
+    pickupFrom,
+    pickupTo,
+  });
   if (!filter) return 0;
   return PickupSchedule.countDocuments(filter);
 };
@@ -338,8 +362,16 @@ const fetchSchedulePickupRowsPaginated = async ({
   baseScope = {},
   skip = 0,
   limit,
+  pickupFrom,
+  pickupTo,
 }) => {
-  const filter = buildSchedulePickupFilter({ tab, search, baseScope });
+  const filter = buildSchedulePickupFilter({
+    tab,
+    search,
+    baseScope,
+    pickupFrom,
+    pickupTo,
+  });
   if (!filter) return [];
 
   const query = PickupSchedule.find(filter)
@@ -358,6 +390,8 @@ const listSchedulesForPickupTab = async ({
   tab,
   search,
   baseScope = {},
+  pickupFrom,
+  pickupTo,
 }) =>
   fetchSchedulePickupRowsPaginated({
     tab,
@@ -365,9 +399,15 @@ const listSchedulesForPickupTab = async ({
     baseScope,
     skip: 0,
     limit: undefined,
+    pickupFrom,
+    pickupTo,
   });
 
-const countSchedulesByPickupTabs = async (baseScope = {}) => {
+const countSchedulesByPickupTabs = async (
+  baseScope = {},
+  pickupFrom,
+  pickupTo
+) => {
   const tabs = [
     "today",
     "future",
@@ -385,7 +425,12 @@ const countSchedulesByPickupTabs = async (baseScope = {}) => {
         counts[tab] = 0;
         return;
       }
-      const match = buildSchedulePickupFilter({ tab, baseScope });
+      const match = buildSchedulePickupFilter({
+        tab,
+        baseScope,
+        pickupFrom,
+        pickupTo,
+      });
       counts[tab] = match ? await PickupSchedule.countDocuments(match) : 0;
     })
   );

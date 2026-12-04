@@ -7,6 +7,7 @@ import { getCompanies } from "../api/companyAPI";
 import {
   getWalletOverviewAPI,
   getWalletTransactionsAPI,
+  getWalletTransactionFilterOptionsAPI,
   getWalletRechargesAPI,
   initiateWalletRechargeAPI,
   verifyWalletRechargeAPI,
@@ -129,6 +130,14 @@ const WalletPage = () => {
   const [txSearch, setTxSearch] = useState("");
   const [rchSearch, setRchSearch] = useState("");
   const [txType, setTxType] = useState("");
+  const [txWeightRange, setTxWeightRange] = useState("");
+  const [txWeightMinKg, setTxWeightMinKg] = useState("");
+  const [txWeightMaxKg, setTxWeightMaxKg] = useState("");
+  const [txZoneFilter, setTxZoneFilter] = useState("");
+  const [txFilterOptions, setTxFilterOptions] = useState({
+    weightRanges: [],
+    zones: [],
+  });
   const [txLimit, setTxLimit] = useState(25);
   const [rchLimit, setRchLimit] = useState(25);
   const [dateRange, setDateRange] = useState(defaultDateRange);
@@ -160,6 +169,18 @@ const WalletPage = () => {
     setOverview(res.data);
   };
 
+  const loadTransactionFilterOptions = async () => {
+    if (!effectiveCompanyID) return;
+    try {
+      const res = await getWalletTransactionFilterOptionsAPI();
+      setTxFilterOptions(
+        res.data || { weightRanges: [], zones: [] }
+      );
+    } catch {
+      setTxFilterOptions({ weightRanges: [], zones: [] });
+    }
+  };
+
   const loadTransactions = async (page = txPage) => {
     if (!effectiveCompanyID) return;
     const res = await getWalletTransactionsAPI({
@@ -170,6 +191,10 @@ const WalletPage = () => {
       fromDate: dateRange.from,
       toDate: dateRange.to,
       search: txSearch || undefined,
+      weightRange: txWeightRange || undefined,
+      weightMinKg: txWeightRange === "custom" ? txWeightMinKg : undefined,
+      weightMaxKg: txWeightRange === "custom" ? txWeightMaxKg : undefined,
+      zoneLabel: txZoneFilter || undefined,
     });
     setTransactions(res.data?.rows || []);
     setTxPagination(res.data?.pagination || { pages: 1, total: 0 });
@@ -211,8 +236,23 @@ const WalletPage = () => {
   }, [effectiveCompanyID]);
 
   useEffect(() => {
+    if (effectiveCompanyID) loadTransactionFilterOptions();
+  }, [effectiveCompanyID]);
+
+  useEffect(() => {
     if (effectiveCompanyID) loadTransactions(txPage);
-  }, [txPage, effectiveCompanyID, txLimit, txType, dateRange, txSearch]);
+  }, [
+    txPage,
+    effectiveCompanyID,
+    txLimit,
+    txType,
+    dateRange,
+    txSearch,
+    txWeightRange,
+    txWeightMinKg,
+    txWeightMaxKg,
+    txZoneFilter,
+  ]);
 
   useEffect(() => {
     if (effectiveCompanyID) loadRecharges(rchPage);
@@ -639,6 +679,77 @@ const WalletPage = () => {
                       <option value="">All</option>
                       <option value="credit">Credit</option>
                       <option value="debit">Debit</option>
+                    </select>
+                  </div>
+                  <div className="min-w-[140px]">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Weight</label>
+                    <select
+                      className={inputClass}
+                      value={txWeightRange}
+                      onChange={(e) => {
+                        setTxWeightRange(e.target.value);
+                        if (e.target.value !== "custom") {
+                          setTxWeightMinKg("");
+                          setTxWeightMaxKg("");
+                        }
+                        setTxPage(1);
+                      }}
+                    >
+                      {(txFilterOptions.weightRanges || []).map((opt) => (
+                        <option key={opt.id || "all"} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {txWeightRange === "custom" && (
+                    <>
+                      <div className="min-w-[90px]">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase">Min (kg)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          className={inputClass}
+                          value={txWeightMinKg}
+                          onChange={(e) => {
+                            setTxWeightMinKg(e.target.value);
+                            setTxPage(1);
+                          }}
+                        />
+                      </div>
+                      <div className="min-w-[90px]">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase">Max (kg)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          className={inputClass}
+                          value={txWeightMaxKg}
+                          onChange={(e) => {
+                            setTxWeightMaxKg(e.target.value);
+                            setTxPage(1);
+                          }}
+                        />
+                      </div>
+                    </>
+                  )}
+                  <div className="min-w-[140px]">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Zone</label>
+                    <select
+                      className={inputClass}
+                      value={txZoneFilter}
+                      onChange={(e) => {
+                        setTxZoneFilter(e.target.value);
+                        setTxPage(1);
+                      }}
+                    >
+                      <option value="">All zones</option>
+                      {(txFilterOptions.zones || []).map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

@@ -16,25 +16,25 @@ const deleteCompany = require("../controllers/companyControllers/deleteCompany.c
 companyRouter.get(
   "/companies",
   checkAuth,
-  checkPermission("companies", "read"),
+  checkPermission("registrationOverview", "read"),
   getCompanies
 );
 companyRouter.get(
   "/companies/:companyID",
   checkAuth,
-  checkAnyPermission(["team", "companies"], "read"),
+  checkAnyPermission(["teamManagement", "registrationOverview"], "read"),
   getCompanyDetail
 );
 companyRouter.post(
   "/companies/:companyID/users",
   checkAuth,
-  checkPermission("team", "write"),
+  checkPermission("teamManagement", "write"),
   registerCompanyUser
 );
 companyRouter.put(
   "/companies/:companyID/users/:userId",
   checkAuth,
-  checkPermission("team", "write"),
+  checkPermission("teamManagement", "write"),
   updateCompanyUser
 );
 companyRouter.delete(
@@ -46,7 +46,7 @@ companyRouter.delete(
 companyRouter.delete(
   "/companies/:companyID/users/:userId",
   checkAuth,
-  checkPermission("team", "write"),
+  checkPermission("teamManagement", "write"),
   deleteCompanyUser
 );
 

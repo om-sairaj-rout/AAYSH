@@ -22,7 +22,7 @@ import { toast } from '../utils/toast';
 
 const CourierPriorityPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "courierPriorityManagement", "write");
   const [activeTab, setActiveTab] = useState("surface");
   const [priorityData, setPriorityData] = useState({
   service: "surface",

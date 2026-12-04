@@ -28,6 +28,7 @@ import {
 } from "../utils/dateTime";
 import ReversePickupRouteCell from "../components/ReversePickupRouteCell";
 import OrderTracker from "../components/OrderTracker";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 import { getTrackingByOrderId } from "../api/trackingAPI";
 import {
   getOrderPartySections,
@@ -252,7 +253,7 @@ const buildUpdatePayload = (formData) => ({
 
 const UpdateOrdersPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "update", "write");
+  const canWrite = canAccess(user, "orderUpdateManagement", "write");
   const isGlobalAdmin = hasGlobalDataAccess(user);
 
   // State Management
@@ -896,31 +897,16 @@ const UpdateOrdersPage = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-slate-500">
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/60 px-3 py-2 rounded-xl">
-                <span>From:</span>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => {
-                    setFromDate(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="bg-transparent focus:outline-none text-slate-700"
-                />
-              </div>
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/60 px-3 py-2 rounded-xl">
-                <span>To:</span>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => {
-                    setToDate(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="bg-transparent focus:outline-none text-slate-700"
-                />
-              </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <OrderDateRangePicker
+                fromDate={fromDate}
+                toDate={toDate}
+                onChange={({ from, to }) => {
+                  setFromDate(from || "");
+                  setToDate(to || "");
+                  setCurrentPage(1);
+                }}
+              />
 
               <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/60 px-3 py-2 rounded-xl">
                 <span>Payment:</span>

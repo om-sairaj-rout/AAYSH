@@ -45,6 +45,10 @@ assert.strictEqual(
   AWB_CATEGORY_UNDER1KG_OTHER
 );
 assert.strictEqual(
+  getAwbCategory(0.5, "air", "Prepaid", otherZone),
+  AWB_CATEGORY_UNDER1KG_NORTH_NCR
+);
+assert.strictEqual(
   getAwbCategory(2.5, "air", "Prepaid", northNcr),
   AWB_CATEGORY_ABOVE1KG
 );

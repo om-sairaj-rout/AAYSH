@@ -34,7 +34,7 @@ const PRIORITY_STYLES = {
 
 const AdminTicketsPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "tickets", "write");
+  const canWrite = canAccess(user, "ticketManagement", "write");
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");

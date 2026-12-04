@@ -34,13 +34,13 @@ authRouter.post("/reset-password/:token", resetPassword);
 authRouter.get(
   "/users",
   checkAuth,
-  checkPermission("settings", "read"),
+  checkPermission("editUserProfile", "read"),
   getAllUsers
 );
 authRouter.get(
   "/users/registration-stats",
   checkAuth,
-  checkPermission("companies", "read"),
+  checkPermission("registrationOverview", "read"),
   getRegistrationStats
 );
 authRouter.post(
@@ -53,13 +53,13 @@ authRouter.post(
 authRouter.put(
   "/update-user/:id",
   checkAuth,
-  checkPermission("settings", "write"),
+  checkPermission("editUserProfile", "write"),
   updateUserController,
 );
 authRouter.delete(
   "/delete-user/:id",
   checkAuth,
-  checkPermission("settings", "write"),
+  checkPermission("removeUserAccount", "write"),
   deleteUserController,
 );
 

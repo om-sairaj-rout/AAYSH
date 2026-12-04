@@ -18,56 +18,56 @@ const UserPickupCancelExternal = require("../controllers/pickupControllers/userC
 pickupRouter.get(
   "/user/pickups",
   checkAuth,
-  checkPermission("pickup", "read"),
+  checkPermission("pickupManagement", "read"),
   getUserPickups
 );
 
 pickupRouter.get(
   "/admin/pickups",
   checkAuth,
-  checkPermission("pickup", "read"),
+  checkPermission("pickupManagement", "read"),
   getAdminPickups
 );
 
 pickupRouter.put(
   "/user/pickups/reschedule",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupsReschedule
 );
 
 pickupRouter.put(
   "/external/user/pickups/reschedule",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupsRescheduleExternal
 );
 
 pickupRouter.put(
   "/admin/pickups/complete",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupsComplete
 );
 
 pickupRouter.put(
   "/user/pickups/cancel",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupCancel
 );
 
 pickupRouter.put(
   "/external/user/pickups/cancel",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupCancelExternal
 );
 
 pickupRouter.put(
   "/admin/pickups/fail",
   checkAuth,
-  checkPermission("pickup", "write"),
+  checkPermission("pickupManagement", "write"),
   UserPickupFailed
 );
 

@@ -17,6 +17,7 @@ const {
   mergeAndPaginatePickups,
   addScheduleCounts,
 } = require("../../utils/pickupScheduleListMerge");
+const { applyPickupDateRangeToMatch } = require("../../utils/pickupDateRangeFilter");
 
 const buildTabMatch = (tab) => {
   const todayStart = startOfDayIST(new Date());
@@ -82,15 +83,21 @@ const formatPickup = (item) => {
 
 const getUserPickups = async (req, res) => {
   try {
-    const { tab = "today", search } = req.query;
+    const { tab = "today", search, from, to } = req.query;
+    const pickupFrom = from ? String(from).trim() : "";
+    const pickupTo = to ? String(to).trim() : "";
     const { page, perPage, skip } = parsePagination(req.query, 20);
     const userId = new mongoose.Types.ObjectId(req.user.id);
     const orderScope = buildOrderScopeForUser(req.user);
 
-    const baseMatch = {
-      awbNumber: { $ne: "" },
-      ...buildTabMatch(tab),
-    };
+    const baseMatch = applyPickupDateRangeToMatch(
+      {
+        awbNumber: { $ne: "" },
+        ...buildTabMatch(tab),
+      },
+      pickupFrom,
+      pickupTo
+    );
 
     const searchTerm = search ? String(search).trim() : "";
 
@@ -143,6 +150,8 @@ const getUserPickups = async (req, res) => {
       tab,
       search: searchTerm,
       baseScope: scheduleScope,
+      pickupFrom,
+      pickupTo,
     });
     const { data, total } = mergeAndPaginatePickups(shipmentRows, scheduleRows, {
       skip,
@@ -168,64 +177,99 @@ const getUserPickups = async (req, res) => {
         $facet: {
           today: [
             {
-              $match: {
-                pickupDate: { $gte: todayStart, $lte: todayEnd },
-                shippingStatus: { $ne: "Cancelled" },
-                pickupStatus: { $nin: ["Failed", "Cancelled"] },
-              },
+              $match: applyPickupDateRangeToMatch(
+                {
+                  pickupDate: { $gte: todayStart, $lte: todayEnd },
+                  shippingStatus: { $ne: "Cancelled" },
+                  pickupStatus: { $nin: ["Failed", "Cancelled"] },
+                },
+                pickupFrom,
+                pickupTo
+              ),
             },
             { $count: "count" },
           ],
           future: [
             {
-              $match: {
-                pickupDate: { $gt: todayEnd },
-                shippingStatus: { $ne: "Cancelled" },
-                pickupStatus: { $nin: ["Failed", "Cancelled"] },
-              },
+              $match: applyPickupDateRangeToMatch(
+                {
+                  pickupDate: { $gt: todayEnd },
+                  shippingStatus: { $ne: "Cancelled" },
+                  pickupStatus: { $nin: ["Failed", "Cancelled"] },
+                },
+                pickupFrom,
+                pickupTo
+              ),
             },
             { $count: "count" },
           ],
           failed: [
             {
-              $match: {
-                pickupStatus: "Failed",
-                shippingStatus: { $ne: "Cancelled" },
-              },
+              $match: applyPickupDateRangeToMatch(
+                {
+                  pickupStatus: "Failed",
+                  shippingStatus: { $ne: "Cancelled" },
+                },
+                pickupFrom,
+                pickupTo
+              ),
             },
             { $count: "count" },
           ],
           cancelled: [
             {
-              $match: {
-                $or: [
-                  { pickupStatus: "Cancelled" },
-                  { shippingStatus: "Cancelled" },
-                ],
-              },
+              $match: applyPickupDateRangeToMatch(
+                {
+                  $or: [
+                    { pickupStatus: "Cancelled" },
+                    { shippingStatus: "Cancelled" },
+                  ],
+                },
+                pickupFrom,
+                pickupTo
+              ),
             },
             { $count: "count" },
           ],
           completed: [
-            { $match: { pickupStatus: "Completed" } },
+            {
+              $match: applyPickupDateRangeToMatch(
+                { pickupStatus: "Completed" },
+                pickupFrom,
+                pickupTo
+              ),
+            },
             { $count: "count" },
           ],
           scheduled: [
             {
-              $match: {
-                pickupStatus: "Scheduled",
-                shippingStatus: { $ne: "Cancelled" },
-              },
+              $match: applyPickupDateRangeToMatch(
+                {
+                  pickupStatus: "Scheduled",
+                  shippingStatus: { $ne: "Cancelled" },
+                },
+                pickupFrom,
+                pickupTo
+              ),
             },
             { $count: "count" },
           ],
-          all: [{ $count: "count" }],
+          all: [
+            {
+              $match: applyPickupDateRangeToMatch({}, pickupFrom, pickupTo),
+            },
+            { $count: "count" },
+          ],
         },
       },
     ]);
 
     const countFacet = countRows[0] || {};
-    const scheduleCounts = await countSchedulesByPickupTabs(scheduleScope);
+    const scheduleCounts = await countSchedulesByPickupTabs(
+      scheduleScope,
+      pickupFrom,
+      pickupTo
+    );
     const shipmentCounts = {
       today: countFacet.today?.[0]?.count || 0,
       future: countFacet.future?.[0]?.count || 0,

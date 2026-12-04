@@ -12,37 +12,37 @@ const generateManifestExternalController = require("../controllers/labelGenerati
 generateLabelRouter.post(
   "/pdf/labels",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateLabelController
 );
 generateLabelRouter.post(
   "/pdf/invoices",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateInvoiceController
 );
 generateLabelRouter.post(
   "/pdf/manifests",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateManifestController
 );
 generateLabelRouter.post(
   "/external/pdf/labels",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateLabelExternalController
 );
 generateLabelRouter.post(
   "/external/pdf/invoices",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateInvoiceExternalController
 );
 generateLabelRouter.post(
   "/external/pdf/manifests",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   generateManifestExternalController
 );
 

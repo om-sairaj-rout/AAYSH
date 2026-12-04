@@ -18,6 +18,7 @@ import CompletePickupOrdersDialog from "../components/CompletePickupOrdersDialog
 import PickupScheduleOrdersDialog from "../components/PickupScheduleOrdersDialog";
 import ReschedulePickupScheduleModal from "../components/ReschedulePickupScheduleModal";
 import PickupBoxesCell from "../components/PickupBoxesCell";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 
 /* ================= RESCHEDULE PICKUP MODAL ================= */
 const ReschedulePickupModal = ({ isOpen, onClose, pickup, onConfirmReschedule }) => {
@@ -231,9 +232,11 @@ const TAB_TO_QUERY = {
 const UserPickupPage = () => {
   const { confirm } = useConfirm();
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "pickup", "write");
+  const canWrite = canAccess(user, "pickupManagement", "write");
   const [activeTab, setActiveTab] = useState("Today's Pickups");
   const [searchQuery, setSearchQuery] = useState('');
+  const [pickupFromDate, setPickupFromDate] = useState('');
+  const [pickupToDate, setPickupToDate] = useState('');
   const [pickups, setPickups] = useState([]);
   const [counts, setCounts] = useState({
     today: 0,
@@ -264,6 +267,8 @@ const UserPickupPage = () => {
       const res = await pickupOrdersAPI({
         tab: TAB_TO_QUERY[activeTab] || "today",
         search: searchQuery.trim() || undefined,
+        from: pickupFromDate || undefined,
+        to: pickupToDate || undefined,
         page: currentPage,
         perPage,
       });
@@ -280,11 +285,11 @@ const UserPickupPage = () => {
 
   useEffect(() => {
     fetchPickups();
-  }, [activeTab, searchQuery, currentPage, perPage]);
+  }, [activeTab, searchQuery, pickupFromDate, pickupToDate, currentPage, perPage]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchQuery, perPage]);
+  }, [activeTab, searchQuery, pickupFromDate, pickupToDate, perPage]);
 
   const filteredPickups = pickups;
   const totalPages = pagination.total_pages || 1;
@@ -449,7 +454,33 @@ const UserPickupPage = () => {
         </div>
 
         {/* Tab Selection & Search Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl shadow-sm border border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl shadow-sm border border-slate-100 overflow-visible">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0 overflow-visible">
+            <OrderDateRangePicker
+              fromDate={pickupFromDate}
+              toDate={pickupToDate}
+              emptyLabel="Pickup date range"
+              ariaLabel="Pickup date range"
+              dropdownAlign="start"
+              className="w-full sm:w-auto"
+              onChange={({ from, to }) => {
+                setPickupFromDate(from || "");
+                setPickupToDate(to || "");
+              }}
+            />
+            {(pickupFromDate || pickupToDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPickupFromDate("");
+                  setPickupToDate("");
+                }}
+                className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition-colors"
+              >
+                Clear dates
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {["Today's Pickups", "Pending Pickups", "Future Pickups", "Failed Pickups", "Cancelled Pickups", "Completed Pickups", "All Pickups"].map((tab) => {
               const isActive = activeTab === tab;

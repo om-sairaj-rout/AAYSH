@@ -556,47 +556,10 @@ const logOrderWalletFieldChange = async ({
   return { success: true, transaction };
 };
 
-const buildTransactionListFilter = ({
-  companyID,
-  type,
-  category,
-  fromDate,
-  toDate,
-  awb,
-  search,
-}) => {
-  const normalized = normalizeCompanyID(companyID);
-  const filter = { companyID: normalized };
-
-  if (type === "credit" || type === "debit") {
-    filter.type = type;
-  }
-  if (category && category !== "recharge" && category !== "admin_credit") {
-    filter.category = category;
-  } else {
-    filter.category = { $nin: ["recharge", "admin_credit"] };
-  }
-  const createdAtRange = resolveWalletCreatedAtRange(fromDate, toDate);
-  if (createdAtRange) {
-    filter.createdAt = createdAtRange;
-  }
-  const searchTerm = String(search || awb || "").trim();
-  if (searchTerm) {
-    const escaped = escapeRegex(searchTerm);
-    const orClauses = [
-      { "meta.awbNumber": { $regex: escaped, $options: "i" } },
-      { "meta.externalOrderId": { $regex: escaped, $options: "i" } },
-      { "meta.transactionCode": { $regex: escaped, $options: "i" } },
-      { description: { $regex: escaped, $options: "i" } },
-    ];
-    if (mongoose.Types.ObjectId.isValid(searchTerm)) {
-      orClauses.push({ _id: new mongoose.Types.ObjectId(searchTerm) });
-    }
-    filter.$or = orClauses;
-  }
-
-  return filter;
-};
+const {
+  buildTransactionListFilter,
+  listTransactionFilterOptions,
+} = require("./walletTransactionListFilter");
 
 const enrichTransactionRows = async (rows, companyName = "") => {
   const orderIds = [
@@ -717,6 +680,10 @@ const listTransactions = async ({
   toDate,
   awb,
   search,
+  weightRange,
+  weightMinKg,
+  weightMaxKg,
+  zoneLabel,
 }) => {
   const normalized = normalizeCompanyID(companyID);
   const safePage = Math.max(1, Number(page) || 1);
@@ -731,6 +698,10 @@ const listTransactions = async ({
     toDate,
     awb,
     search,
+    weightRange,
+    weightMinKg,
+    weightMaxKg,
+    zoneLabel,
   });
 
   const company = await Company.findOne({ companyID: normalized })
@@ -868,6 +839,7 @@ module.exports = {
   adminAdjustWallet,
   ADMIN_ADJUSTMENT_REASONS,
   listTransactions,
+  listTransactionFilterOptions,
   listRecharges,
   syncOrderWalletDebitFields,
 };

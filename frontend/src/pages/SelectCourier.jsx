@@ -50,7 +50,7 @@ const SelectCourier = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "orders", "write");
+  const canWrite = canAccess(user, "allOrders", "write");
   const isAdmin = hasGlobalDataAccess(user);
   const orders = useMemo(() => location.state?.orders || [], [location.state?.orders]);
 

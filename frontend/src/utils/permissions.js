@@ -1,27 +1,157 @@
-export const PERMISSION_SECTIONS = {
+export const GRANULAR_PERMISSION_SECTIONS = {
   dashboard: { label: "Dashboard" },
-  upload: { label: "Upload Management" },
-  orders: { label: "Orders & Reports" },
-  shipments: { label: "Shipments" },
-  pickup: { label: "Pickup Management" },
+  allOrders: { label: "All Orders" },
+  orderReport: { label: "Order Report" },
+  awbTracking: { label: "AWB Tracking" },
+  productCatalog: { label: "Product Catalog" },
+  rateCalculator: { label: "Rate Calculator" },
+  wallet: { label: "Wallet" },
+  uploadReport: { label: "Upload Report" },
+  excelTemplate: { label: "Excel Template" },
+  awbManagement: { label: "AWB Management" },
+  delhiveryAwbPool: { label: "Delhivery AWB Pool" },
+  serviceabilityManagement: { label: "Serviceability Management" },
+  pincodeZoneManagement: { label: "Pincode Zone Management" },
+  courierPriorityManagement: { label: "Courier Priority Management" },
+  rateManagement: { label: "Rate Management" },
+  invoiceGeneration: { label: "Invoice Generation" },
+  orderUpdateManagement: { label: "Order Update Management" },
+  updateStatus: { label: "Update Status" },
+  pickupManagement: { label: "Pickup Management" },
   reversePickup: { label: "Reverse Pickup" },
-  team: { label: "Team Management" },
-  update: { label: "Update Management" },
-  settings: { label: "Settings Management" },
-  tickets: { label: "Ticket Management" },
-  companies: { label: "Company Management" },
-  support: { label: "Support & Complaints" },
+  supportComplaints: { label: "Support & Complaints" },
+  ticketManagement: { label: "Ticket Management" },
+  registrationOverview: { label: "Registration Overview" },
+  createUserAccount: { label: "Create User Account" },
+  editUserProfile: { label: "Edit User Profile" },
+  removeUserAccount: { label: "Remove User Account" },
+  teamManagement: { label: "Team Management" },
 };
 
-/** Platform-admin sections — only role=admin with permissionsManaged may access. */
+export const PERMISSION_SECTIONS = GRANULAR_PERMISSION_SECTIONS;
+
 export const ADMIN_ONLY_SECTIONS = [
-  "update",
-  "settings",
-  "tickets",
-  "companies",
+  "awbManagement",
+  "delhiveryAwbPool",
+  "serviceabilityManagement",
+  "pincodeZoneManagement",
+  "courierPriorityManagement",
+  "rateManagement",
+  "invoiceGeneration",
+  "orderUpdateManagement",
+  "updateStatus",
+  "ticketManagement",
+  "registrationOverview",
+  "createUserAccount",
+  "editUserProfile",
+  "removeUserAccount",
 ];
 
-const COMPANY_SECTIONS = Object.keys(PERMISSION_SECTIONS).filter(
+const LEGACY_TO_GRANULAR_CHILDREN = {
+  dashboard: ["dashboard"],
+  upload: ["uploadReport", "excelTemplate"],
+  orders: [
+    "allOrders",
+    "orderReport",
+    "awbTracking",
+    "productCatalog",
+    "rateCalculator",
+    "wallet",
+  ],
+  pickup: ["pickupManagement"],
+  reversePickup: ["reversePickup"],
+  team: ["teamManagement"],
+  update: [
+    "awbManagement",
+    "delhiveryAwbPool",
+    "serviceabilityManagement",
+    "pincodeZoneManagement",
+    "courierPriorityManagement",
+    "rateManagement",
+    "invoiceGeneration",
+    "orderUpdateManagement",
+    "updateStatus",
+  ],
+  settings: ["createUserAccount", "editUserProfile", "removeUserAccount"],
+  tickets: ["ticketManagement"],
+  companies: ["registrationOverview"],
+  support: ["supportComplaints"],
+  shipments: ["awbTracking"],
+};
+
+const GRANULAR_LEGACY_PARENT = Object.keys(GRANULAR_PERMISSION_SECTIONS).reduce(
+  (acc, key) => {
+    Object.entries(LEGACY_TO_GRANULAR_CHILDREN).forEach(([legacy, children]) => {
+      if (children.includes(key)) acc[key] = legacy;
+    });
+    return acc;
+  },
+  {}
+);
+
+export const TEAM_PERMISSION_GROUPS = [
+  {
+    heading: "Main",
+    keys: ["dashboard"],
+  },
+  {
+    heading: "Reports",
+    keys: [
+      "allOrders",
+      "orderReport",
+      "awbTracking",
+      "productCatalog",
+      "rateCalculator",
+      "wallet",
+    ],
+  },
+  {
+    heading: "Upload Management",
+    keys: ["uploadReport", "excelTemplate"],
+  },
+  {
+    heading: "Update Management",
+    keys: [
+      "awbManagement",
+      "delhiveryAwbPool",
+      "serviceabilityManagement",
+      "pincodeZoneManagement",
+      "courierPriorityManagement",
+      "rateManagement",
+      "invoiceGeneration",
+      "orderUpdateManagement",
+      "updateStatus",
+    ],
+    adminOnly: true,
+  },
+  {
+    heading: "Pickup Details",
+    keys: ["pickupManagement", "reversePickup"],
+  },
+  {
+    heading: "Support",
+    keys: ["supportComplaints"],
+  },
+  {
+    heading: "Settings",
+    keys: [
+      "ticketManagement",
+      "registrationOverview",
+      "createUserAccount",
+      "editUserProfile",
+      "removeUserAccount",
+    ],
+    adminOnly: true,
+  },
+  {
+    heading: "Company",
+    keys: ["teamManagement"],
+  },
+];
+
+const ALL_SECTION_KEYS = Object.keys(GRANULAR_PERMISSION_SECTIONS);
+
+const COMPANY_SECTIONS = ALL_SECTION_KEYS.filter(
   (key) => !ADMIN_ONLY_SECTIONS.includes(key)
 );
 
@@ -34,42 +164,51 @@ export const COMPANY_ROLES = [
 
 const PATH_SECTION_MAP = {
   "/dashboard": "dashboard",
-  "/upload/order-reports": "upload",
-  "/upload/template": "upload",
-  "/update/status": "update",
-  "/update/AWB": "update",
-  "/update/delhivery-awb": "update",
-  "/update/serviceability": "update",
-  "/update/pincode-zones": "update",
-  "/update/courier-priority": "update",
-  "/update/order-updates": "update",
-  "/update/rates": "update",
-  "/update/invoice-generation": "update",
-  "/reports/orders": "orders",
-  "/reports/all-orders": "orders",
-  "/orders/awb-tracking": "orders",
-  "/select-courier": "orders",
-  "/catalog/products": "orders",
-  "/rate-calculator": "orders",
-  "/wallet": "orders",
-  "/awb": "orders",
-  "/reports/shipments": "shipments",
-  "/pickup": "pickup",
+  "/reports/all-orders": "allOrders",
+  "/select-courier": "allOrders",
+  "/awb": "allOrders",
+  "/reports/orders": "orderReport",
+  "/orders/awb-tracking": "awbTracking",
+  "/catalog/products": "productCatalog",
+  "/rate-calculator": "rateCalculator",
+  "/wallet": "wallet",
+  "/upload/order-reports": "uploadReport",
+  "/upload/template": "excelTemplate",
+  "/update/AWB": "awbManagement",
+  "/update/delhivery-awb": "delhiveryAwbPool",
+  "/update/serviceability": "serviceabilityManagement",
+  "/update/pincode-zones": "pincodeZoneManagement",
+  "/update/courier-priority": "courierPriorityManagement",
+  "/update/rates": "rateManagement",
+  "/update/invoice-generation": "invoiceGeneration",
+  "/update/order-updates": "orderUpdateManagement",
+  "/update/status": "updateStatus",
+  "/pickup": "pickupManagement",
   "/pickup/reverse": "reversePickup",
-  "/company/team": "team",
-  "/admin/tickets": "tickets",
-  "/user/registrations": "companies",
-  "/user/companies": "companies",
-  "/user/create-account": "settings",
-  "/user/edit-account": "settings",
-  "/user/remove-account": "settings",
-  "/contact": "support",
+  "/contact": "supportComplaints",
+  "/admin/tickets": "ticketManagement",
+  "/user/registrations": "registrationOverview",
+  "/user/companies": "registrationOverview",
+  "/user/create-account": "createUserAccount",
+  "/user/edit-account": "editUserProfile",
+  "/user/remove-account": "removeUserAccount",
+  "/company/team": "teamManagement",
 };
 
 export const isUnrestrictedAdmin = (user) =>
   Boolean(user?.role === "admin" && !user?.permissionsManaged);
 
-/** Platform-wide data access (all companies/orders) — role admin, including delegated admins. */
+export const isCompanyOwner = (user) => user?.companyRole === "owner";
+
+export const isAdminCompanyTeamContext = (manager, targetCompanyID) => {
+  if (!manager?.companyID || !targetCompanyID) return false;
+  const same =
+    String(manager.companyID).toUpperCase() ===
+    String(targetCompanyID).toUpperCase();
+  if (!same) return false;
+  return manager.role === "admin";
+};
+
 export const hasGlobalDataAccess = (user) => user?.role === "admin";
 
 export const getSectionForPath = (pathname = "") => {
@@ -80,27 +219,71 @@ export const getSectionForPath = (pathname = "") => {
   return match ? match[1] : null;
 };
 
+const permissionEntryForSection = (user, section) => {
+  if (user?.permissions?.[section]) return user.permissions[section];
+
+  const legacy = GRANULAR_LEGACY_PARENT[section];
+  if (legacy && user?.permissions?.[legacy]) {
+    return user.permissions[legacy];
+  }
+  if (section === "awbTracking" && user?.permissions?.shipments) {
+    return user.permissions.shipments;
+  }
+  if (section === "pickupManagement" && user?.permissions?.pickup) {
+    return user.permissions.pickup;
+  }
+  if (section === "teamManagement" && user?.permissions?.team) {
+    return user.permissions.team;
+  }
+  if (section === "supportComplaints" && user?.permissions?.support) {
+    return user.permissions.support;
+  }
+  if (LEGACY_TO_GRANULAR_CHILDREN[section]) {
+    return user?.permissions?.[section];
+  }
+  return null;
+};
+
+const isLegacyAdminOnlyGroup = (section) => {
+  const children = LEGACY_TO_GRANULAR_CHILDREN[section];
+  if (!children?.length) return false;
+  return children.every((child) => ADMIN_ONLY_SECTIONS.includes(child));
+};
+
+const ownerCanAccessSection = (user, section) => {
+  if (user.role === "admin") return true;
+  if (ADMIN_ONLY_SECTIONS.includes(section)) return false;
+  if (Object.keys(LEGACY_TO_GRANULAR_CHILDREN).includes(section) && isLegacyAdminOnlyGroup(section)) {
+    return false;
+  }
+  return true;
+};
+
 export const canAccess = (user, section, action = "read") => {
   if (!user) return false;
   if (isUnrestrictedAdmin(user)) return true;
+  if (isCompanyOwner(user)) {
+    return ownerCanAccessSection(user, section);
+  }
   if (ADMIN_ONLY_SECTIONS.includes(section) && user.role !== "admin") {
     return false;
   }
-  const entry = user.permissions?.[section];
+  const entry = permissionEntryForSection(user, section);
   if (!entry) return false;
-  return action === "write" ? Boolean(entry.write) : Boolean(entry.read);
+  if (action === "write") {
+    return Boolean(entry.write) && Boolean(entry.read);
+  }
+  return Boolean(entry.read);
 };
 
 export const canManageTeam = (user) => {
   if (!user) return false;
   if (isUnrestrictedAdmin(user)) return true;
+  if (isCompanyOwner(user)) return true;
   if (user.role === "admin" && user.permissionsManaged) {
-    return canAccess(user, "team", "write");
+    return canAccess(user, "teamManagement", "write");
   }
-  return (
-    (user.companyRole === "owner" || user.companyRole === "manager") &&
-    canAccess(user, "team", "write")
-  );
+  return canAccess(user, "teamManagement", "write");
 };
 
 export const canViewPath = (user, pathname) => {
@@ -119,69 +302,87 @@ export const canWritePath = (user, pathname) => {
   return canAccess(user, section, "write");
 };
 
+const buildCompanyPermissions = (read, write) =>
+  COMPANY_SECTIONS.reduce((acc, key) => {
+    acc[key] = { read, write };
+    return acc;
+  }, {});
+
+const noAdminAccess = () =>
+  ADMIN_ONLY_SECTIONS.reduce((acc, key) => {
+    acc[key] = { read: false, write: false };
+    return acc;
+  }, {});
+
 export const buildDefaultPermissions = (companyRole) => {
-  const companyFullAccess = () =>
-    COMPANY_SECTIONS.reduce((acc, key) => {
-      acc[key] = { read: true, write: true };
-      return acc;
-    }, {});
-
-  const companyReadOnly = () =>
-    COMPANY_SECTIONS.reduce((acc, key) => {
-      acc[key] = { read: true, write: false };
-      return acc;
-    }, {});
-
-  const noAdminAccess = () =>
-    ADMIN_ONLY_SECTIONS.reduce((acc, key) => {
-      acc[key] = { read: false, write: false };
-      return acc;
-    }, {});
-
   if (companyRole === "owner") {
-    return { ...companyFullAccess(), ...noAdminAccess() };
+    return { ...buildCompanyPermissions(true, true), ...noAdminAccess() };
   }
   if (companyRole === "manager") {
     return {
-      ...companyReadOnly(),
+      ...buildCompanyPermissions(true, false),
       dashboard: { read: true, write: true },
-      upload: { read: true, write: true },
-      orders: { read: true, write: true },
-      shipments: { read: true, write: true },
-      pickup: { read: true, write: true },
+      uploadReport: { read: true, write: true },
+      excelTemplate: { read: true, write: true },
+      allOrders: { read: true, write: true },
+      orderReport: { read: true, write: true },
+      awbTracking: { read: true, write: true },
+      productCatalog: { read: true, write: true },
+      rateCalculator: { read: true, write: true },
+      wallet: { read: true, write: true },
+      pickupManagement: { read: true, write: true },
       reversePickup: { read: true, write: true },
-      team: { read: true, write: true },
+      teamManagement: { read: true, write: true },
       ...noAdminAccess(),
     };
   }
   if (companyRole === "operator") {
     return {
       dashboard: { read: true, write: false },
-      upload: { read: true, write: true },
-      orders: { read: true, write: true },
-      shipments: { read: true, write: true },
-      pickup: { read: true, write: true },
+      uploadReport: { read: true, write: true },
+      excelTemplate: { read: true, write: true },
+      allOrders: { read: true, write: true },
+      orderReport: { read: true, write: true },
+      awbTracking: { read: true, write: true },
+      productCatalog: { read: true, write: true },
+      rateCalculator: { read: true, write: true },
+      wallet: { read: true, write: true },
+      pickupManagement: { read: true, write: true },
       reversePickup: { read: true, write: true },
-      team: { read: false, write: false },
-      update: { read: false, write: false },
-      settings: { read: false, write: false },
-      tickets: { read: false, write: false },
-      companies: { read: false, write: false },
-      support: { read: true, write: false },
+      teamManagement: { read: false, write: false },
+      supportComplaints: { read: true, write: false },
+      ...noAdminAccess(),
     };
   }
-  return { ...companyReadOnly(), ...noAdminAccess() };
+  return { ...buildCompanyPermissions(true, false), ...noAdminAccess() };
 };
 
 export const buildAdminDelegatedDefaultPermissions = () =>
-  Object.keys(PERMISSION_SECTIONS).reduce((acc, key) => {
+  ALL_SECTION_KEYS.reduce((acc, key) => {
     acc[key] = { read: true, write: true };
     return acc;
   }, {});
 
-export const getTeamPermissionSections = (manager) =>
-  isUnrestrictedAdmin(manager)
-    ? Object.entries(PERMISSION_SECTIONS)
-    : Object.entries(PERMISSION_SECTIONS).filter(
-        ([key]) => !ADMIN_ONLY_SECTIONS.includes(key)
-      );
+export const buildEmptyTeamMemberPermissions = () =>
+  ALL_SECTION_KEYS.reduce((acc, key) => {
+    acc[key] = { read: false, write: false };
+    return acc;
+  }, {});
+
+export const getTeamPermissionSections = (manager, targetCompanyID) => {
+  const showAdmin = isAdminCompanyTeamContext(manager, targetCompanyID);
+  const rows = [];
+  TEAM_PERMISSION_GROUPS.forEach((group) => {
+    if (group.adminOnly && !showAdmin) return;
+    const keys = group.keys.filter(
+      (key) => showAdmin || !ADMIN_ONLY_SECTIONS.includes(key)
+    );
+    if (!keys.length) return;
+    rows.push({ type: "heading", label: group.heading });
+    keys.forEach((key) => {
+      const meta = GRANULAR_PERMISSION_SECTIONS[key];
+      if (meta) rows.push({ type: "section", key, meta });
+    });
+  });
+  return rows;
+};

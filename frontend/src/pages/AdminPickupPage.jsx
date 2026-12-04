@@ -17,6 +17,7 @@ import {
   cancelPickupScheduleAPI,
   reschedulePickupScheduleAPI,
 } from "../api/pickupScheduleAPI";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 
 /* ================= SINGLE FAIL PICKUP REASON MODAL ================= */
 const FailPickupModal = ({ isOpen, onClose, pickup, onConfirmFail }) => {
@@ -239,10 +240,12 @@ const buildInitialTabPagination = () =>
 /* ================= MAIN ADMIN PICKUP PAGE COMPONENT ================= */
 const AdminPickupPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "pickup", "write");
+  const canWrite = canAccess(user, "pickupManagement", "write");
   const [activeTab, setActiveTab] = useState("All Pickups");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [pickupFromDate, setPickupFromDate] = useState("");
+  const [pickupToDate, setPickupToDate] = useState("");
   const [selectedCompany, setSelectedCompany] = useState('ALL');
   const [companiesList, setCompaniesList] = useState([]);
   const [pickups, setPickups] = useState([]);
@@ -311,16 +314,31 @@ const AdminPickupPage = () => {
     return () => window.clearTimeout(handle);
   }, [searchInput]);
 
-  const prevFiltersRef = useRef({ search: debouncedSearch, company: selectedCompany });
+  const prevFiltersRef = useRef({
+    search: debouncedSearch,
+    company: selectedCompany,
+    from: pickupFromDate,
+    to: pickupToDate,
+  });
 
   useEffect(() => {
     const prev = prevFiltersRef.current;
-    if (prev.search === debouncedSearch && prev.company === selectedCompany) {
+    if (
+      prev.search === debouncedSearch &&
+      prev.company === selectedCompany &&
+      prev.from === pickupFromDate &&
+      prev.to === pickupToDate
+    ) {
       return;
     }
-    prevFiltersRef.current = { search: debouncedSearch, company: selectedCompany };
+    prevFiltersRef.current = {
+      search: debouncedSearch,
+      company: selectedCompany,
+      from: pickupFromDate,
+      to: pickupToDate,
+    };
     resetAllTabPages();
-  }, [debouncedSearch, selectedCompany, resetAllTabPages]);
+  }, [debouncedSearch, selectedCompany, pickupFromDate, pickupToDate, resetAllTabPages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -331,6 +349,8 @@ const AdminPickupPage = () => {
           countsOnly: true,
           includeCompanies: true,
           companyId: selectedCompany,
+          from: pickupFromDate || undefined,
+          to: pickupToDate || undefined,
           tab: "all",
           page: 1,
           perPage: 1,
@@ -351,7 +371,7 @@ const AdminPickupPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [selectedCompany, refreshToken]);
+  }, [selectedCompany, pickupFromDate, pickupToDate, refreshToken]);
 
   useEffect(() => {
     let cancelled = false;
@@ -365,6 +385,8 @@ const AdminPickupPage = () => {
           tab: activeTabKey,
           search: debouncedSearch || undefined,
           companyId: selectedCompany,
+          from: pickupFromDate || undefined,
+          to: pickupToDate || undefined,
           page: currentPage,
           perPage,
           includeCounts: false,
@@ -404,6 +426,8 @@ const AdminPickupPage = () => {
     activeTabKey,
     debouncedSearch,
     selectedCompany,
+    pickupFromDate,
+    pickupToDate,
     currentPage,
     perPage,
     refreshToken,
@@ -624,7 +648,33 @@ const AdminPickupPage = () => {
         </div>
 
         {/* Tab Selection & Search Header with Status-based Badge Counts */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl shadow-sm border border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-3 rounded-xl shadow-sm border border-slate-100 overflow-visible">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0 overflow-visible">
+            <OrderDateRangePicker
+              fromDate={pickupFromDate}
+              toDate={pickupToDate}
+              emptyLabel="Pickup date range"
+              ariaLabel="Pickup date range"
+              dropdownAlign="start"
+              className="w-full sm:w-auto"
+              onChange={({ from, to }) => {
+                setPickupFromDate(from || "");
+                setPickupToDate(to || "");
+              }}
+            />
+            {(pickupFromDate || pickupToDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPickupFromDate("");
+                  setPickupToDate("");
+                }}
+                className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition-colors"
+              >
+                Clear dates
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {["Today's Pickups", "Pending Pickups", "Future Pickups", "Failed Pickups", "Completed Pickups", "All Pickups"].map((tab) => {
               const isActive = activeTab === tab;

@@ -43,6 +43,9 @@ const getAwbCategory = (weight, service, paymentMethod, destinationZone = "") =>
   if (w >= 1) {
     return AWB_CATEGORY_ABOVE1KG;
   }
+  if (normalizedService === "air") {
+    return AWB_CATEGORY_UNDER1KG_NORTH_NCR;
+  }
   if (isNorthOrNcrZone(destinationZone)) {
     return AWB_CATEGORY_UNDER1KG_NORTH_NCR;
   }

@@ -10,28 +10,28 @@ const { checkAuth, checkPermission } = require("../middlewares/auth.middleware")
 trackingRouter.get(
   "/track/awb/:awb",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("awbTracking", "read"),
   getTrackingByAwbController
 );
 
 trackingRouter.post(
   "/track/multiple",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("awbTracking", "read"),
   trackMultipleShipmentController
 );
 
 trackingRouter.get(
   "/track/shipment/:shipmentId",
   checkAuth,
-  checkPermission("shipments", "read"),
+  checkPermission("awbTracking", "read"),
   getTrackingByShipmentIdController
 );
 
 trackingRouter.get(
   "/track/order/:orderId",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("awbTracking", "read"),
   getTrackingByOrderIdController
 );
 

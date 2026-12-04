@@ -26,6 +26,7 @@ const loginUser = async (req, res) => {
       {
         permissionsManaged: foundUser.permissionsManaged,
         userRole: foundUser.role,
+        isOwner: foundUser.companyRole === "owner",
       }
     );
 

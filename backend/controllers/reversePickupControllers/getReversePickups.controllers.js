@@ -6,6 +6,7 @@ const {
 } = require("../../utils/pagination");
 const { enrichReversePickupRequests } = require("../../utils/reversePickupSync");
 const { buildReversePickupSearchFilter } = require("../../utils/reversePickupSearch");
+const { startOfDayIST, endOfDayIST } = require("../../utils/dateTime");
 
 const LIST_SELECT =
   "requestId companyID status fromName fromPhone fromAddress fromAddress2 fromCity fromState fromPincode toName toPhone toAddress toCity toState toPincode awbNumber originalAwbNumber courierName modeType pickupDate pickupTime pieces weight failureReason adminStatusLocked syncedShippingStatus syncedPickupStatus createdAt orderId externalOrderId requestDate reviewedAt pickupCompletedAt";
@@ -42,22 +43,15 @@ const getReversePickups = async (req, res) => {
     }
 
     if (from || to) {
-      filter.createdAt = {};
+      filter.requestDate = {};
       if (from) {
-        const fromDate = new Date(from);
-        if (!Number.isNaN(fromDate.getTime())) {
-          filter.createdAt.$gte = fromDate;
-        }
+        filter.requestDate.$gte = startOfDayIST(from);
       }
       if (to) {
-        const toDate = new Date(to);
-        if (!Number.isNaN(toDate.getTime())) {
-          toDate.setHours(23, 59, 59, 999);
-          filter.createdAt.$lte = toDate;
-        }
+        filter.requestDate.$lte = endOfDayIST(to);
       }
-      if (!Object.keys(filter.createdAt).length) {
-        delete filter.createdAt;
+      if (!Object.keys(filter.requestDate).length) {
+        delete filter.requestDate;
       }
     }
 

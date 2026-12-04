@@ -38,56 +38,56 @@ const searchOrderCustomers = require("../controllers/ordersControllers/searchOrd
 orderRouter.get(
   "/orders/filter",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("orderReport", "read"),
   getOrdersByDate
 );
 
 orderRouter.get(
   "/orders",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getOrdersController
 );
 
 orderRouter.get(
   "/external/orders",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getAllOrdersController
 );
 
 orderRouter.get(
   "/external/orders/order-id-sequences",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getOrderIdSequencesController
 );
 
 orderRouter.get(
   "/external/orders/next-order-id",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   getNextOrderIdController
 );
 
 orderRouter.get(
   "/external/orders/customers/search",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   searchOrderCustomers
 );
 
 orderRouter.get(
   "/external/orders/:orderId/documents/:documentIndex/url",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getOrderDocumentUrlController
 );
 
 orderRouter.post(
   "/external/orders/:orderId/documents",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   upload.array("documents", 10),
   uploadOrderDocumentsController
 );
@@ -95,14 +95,14 @@ orderRouter.post(
 orderRouter.get(
   "/external/orders/:orderId",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getSpecificOrderController
 );
 
 orderRouter.get(
   "/orders/awb/:awbNumber/secure",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getSecureOrderByAwbController
 );
 
@@ -120,7 +120,7 @@ orderRouter.get(
 orderRouter.post(
   "/external/orders/create-order",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   upload.array("documents", 50),
   createOrderController
 );
@@ -128,56 +128,56 @@ orderRouter.post(
 orderRouter.patch(
   "/external/orders/update-pickup-location",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   updatePickupLocation
 );
 
 orderRouter.post(
   "/external/orders/update-delivery-location",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   updateDeliveryLocation
 );
 
 orderRouter.post(
   "/external/orders/update-order",
   checkAuth,
-  checkAnyPermission(["orders", "update"], "write"),
+  checkAnyPermission(["allOrders", "orderUpdateManagement"], "write"),
   updateOrder
 );
 
 orderRouter.post(
   "/external/orders/cancel-order",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   cancelOrder
 );
 
 orderRouter.post(
   "/external/orders/update-wallet-fields",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   updateOrderWalletFields
 );
 
 orderRouter.post(
   "/external/orders/update-shipment-status",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   updateExternalOrderShipment
 );
 
 orderRouter.get(
   "/users/:userId/orders",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getOrdersByUserController
 );
 
 orderRouter.get(
   "/companies/:companyID/orders",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("orderUpdateManagement", "read"),
   getOrdersByCompanyController
 );
 

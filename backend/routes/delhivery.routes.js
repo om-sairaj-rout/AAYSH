@@ -85,140 +85,140 @@ router.post(
 router.get(
   "/delhivery/awb-pool/status",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("delhiveryAwbPool", "read"),
   getDelhiveryAwbPoolStatus
 );
 
 router.get(
   "/delhivery/awb-pool/awbs",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("delhiveryAwbPool", "read"),
   listDelhiveryAwbsController
 );
 
 router.post(
   "/delhivery/awb-pool/fetch-bulk",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   bulkFetchDelhiveryAwbs
 );
 
 router.post(
   "/delhivery/awb-pool/fetch-single",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   singleFetchDelhiveryAwb
 );
 
 router.post(
   "/delhivery/awb-pool/replenish-now",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   triggerAutoReplenishNow
 );
 
 router.get(
   "/delhivery/pickup-locations",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   listDelhiveryPickupLocations
 );
 
 router.post(
   "/delhivery/pickup-locations",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   createDelhiveryPickupLocation
 );
 
 router.patch(
   "/delhivery/pickup-locations/:id",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   updateDelhiveryPickupLocation
 );
 
 router.get(
   "/delhivery/shipments/:orderId/edit-eligibility",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   getDelhiveryShipmentEditEligibility
 );
 
 router.post(
   "/delhivery/shipments/:orderId/edit",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   editDelhiveryShipmentController
 );
 
 router.get(
   "/delhivery/edit-operations/incomplete",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   listIncompleteDelhiveryEdits
 );
 
 router.get(
   "/delhivery/shipments/:orderId/cancel-eligibility",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   getDelhiveryShipmentCancelEligibility
 );
 
 router.post(
   "/delhivery/shipments/:orderId/cancel",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   cancelDelhiveryShipmentController
 );
 
 router.get(
   "/delhivery/cancel-operations/incomplete",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("delhiveryAwbPool", "read"),
   listIncompleteDelhiveryCancellations
 );
 
 router.get(
   "/delhivery/shipments/:orderId/documents/options",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getDelhiveryShipmentDocumentOptions
 );
 
 router.get(
   "/delhivery/shipments/:orderId/documents",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   downloadDelhiveryShipmentDocument
 );
 
 router.get(
   "/delhivery/shipments/:orderId/ndr-eligibility",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   getDelhiveryNdrEligibilityController
 );
 
 router.post(
   "/delhivery/shipments/:orderId/ndr",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   submitDelhiveryNdrController
 );
 
 router.get(
   "/delhivery/shipments/:orderId/ndr/history",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   listDelhiveryNdrHistoryController
 );
 
 router.get(
   "/delhivery/ndr/:uplId/status",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("delhiveryAwbPool", "write"),
   getDelhiveryUplStatusController
 );
 

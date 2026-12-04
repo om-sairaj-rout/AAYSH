@@ -12,28 +12,28 @@ const podUpload = require("../middlewares/podUpload.middleware");
 shipmentRouter.get(
   "/external/shipments",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getExternalShipmentsController
 );
 
 shipmentRouter.get(
   "/external/shipments/:shipmentId",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getExternalShipmentByIdController
 );
 
 shipmentRouter.post(
   "/external/shipments/cancel",
   checkAuth,
-  checkPermission("orders", "write"),
+  checkPermission("allOrders", "write"),
   cancelShipmentsController
 );
 
 shipmentRouter.post(
   "/admin/shipments/awb/:awbNumber/pod",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("awbManagement", "write"),
   podUpload.single("pod"),
   uploadShipmentPodController
 );
@@ -41,7 +41,7 @@ shipmentRouter.post(
 shipmentRouter.get(
   "/shipments/awb/:awbNumber/pod/download-url",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getShipmentPodUrlController
 );
 

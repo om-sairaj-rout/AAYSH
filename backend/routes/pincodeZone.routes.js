@@ -24,14 +24,14 @@ const upload = multer({
 pincodeZoneRouter.get(
   "/admin/pincode-zones/summary",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("pincodeZoneManagement", "read"),
   getZoneSummary
 );
 
 pincodeZoneRouter.post(
   "/admin/pincode-zones/preview",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("pincodeZoneManagement", "write"),
   upload.single("file"),
   previewPincodeZoneImport
 );
@@ -39,7 +39,7 @@ pincodeZoneRouter.post(
 pincodeZoneRouter.post(
   "/admin/pincode-zones/import",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("pincodeZoneManagement", "write"),
   upload.single("file"),
   importPincodeZone
 );

@@ -66,7 +66,7 @@ const buildFormFromUser = (user, orderAwbNumber = "") => ({
 
 const SupportTicketsPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "support", "write");
+  const canWrite = canAccess(user, "supportComplaints", "write");
   const [searchParams] = useSearchParams();
   const awbFromUrl = searchParams.get("awb") || searchParams.get("orderAwb") || "";
 

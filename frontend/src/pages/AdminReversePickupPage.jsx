@@ -15,6 +15,7 @@ import { getCompanies } from "../api/companyAPI";
 import { fetchCourierPartnersAPI } from "../api/courierAPI";
 import { formatDisplayDate } from "../utils/dateTime";
 import ReversePickupRouteCell from "../components/ReversePickupRouteCell";
+import OrderDateRangePicker from "../components/OrderDateRangePicker";
 import {
   getReversePickupAwb,
   getReversePickupCourier,
@@ -41,6 +42,8 @@ const AdminReversePickupPage = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [requestFromDate, setRequestFromDate] = useState("");
+  const [requestToDate, setRequestToDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [pagination, setPagination] = useState({ total: 0, total_pages: 1 });
@@ -55,6 +58,8 @@ const AdminReversePickupPage = () => {
         status: statusFilter,
         companyId: companyFilter,
         search: debouncedSearch,
+        from: requestFromDate || undefined,
+        to: requestToDate || undefined,
         page: currentPage,
         perPage,
       });
@@ -87,11 +92,19 @@ const AdminReversePickupPage = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, companyFilter, debouncedSearch, perPage]);
+  }, [statusFilter, companyFilter, debouncedSearch, perPage, requestFromDate, requestToDate]);
 
   useEffect(() => {
     loadRequests();
-  }, [statusFilter, companyFilter, debouncedSearch, currentPage, perPage]);
+  }, [
+    statusFilter,
+    companyFilter,
+    debouncedSearch,
+    currentPage,
+    perPage,
+    requestFromDate,
+    requestToDate,
+  ]);
 
   useEffect(() => {
     getReversePickupFailureReasons()
@@ -247,7 +260,31 @@ const AdminReversePickupPage = () => {
         </button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 flex-wrap">
+      <div className="flex flex-col sm:flex-row gap-3 flex-wrap overflow-visible items-end">
+        <OrderDateRangePicker
+          fromDate={requestFromDate}
+          toDate={requestToDate}
+          emptyLabel="Request date range"
+          ariaLabel="Reverse pickup request date range"
+          dropdownAlign="start"
+          className="w-full sm:w-auto"
+          onChange={({ from, to }) => {
+            setRequestFromDate(from || "");
+            setRequestToDate(to || "");
+          }}
+        />
+        {(requestFromDate || requestToDate) && (
+          <button
+            type="button"
+            onClick={() => {
+              setRequestFromDate("");
+              setRequestToDate("");
+            }}
+            className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-lg h-[38px]"
+          >
+            Clear dates
+          </button>
+        )}
         <input
           type="search"
           value={searchQuery}

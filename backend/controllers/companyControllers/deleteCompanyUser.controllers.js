@@ -1,10 +1,15 @@
 const User = require("../../models/user.model");
 const Company = require("../../models/company.model");
-const { canManageCompanyUsers, isUnrestrictedAdmin } = require("../../utils/permissions");
+const {
+  canManageCompanyUsers,
+  isUnrestrictedAdmin,
+  isCompanyOwner,
+} = require("../../utils/permissions");
 
 const assertCanManageTargetCompany = (req, companyID) => {
   if (isUnrestrictedAdmin(req.user)) return true;
   if (req.user.companyID !== companyID) return false;
+  if (isCompanyOwner(req.user)) return true;
   return canManageCompanyUsers(req.user);
 };
 

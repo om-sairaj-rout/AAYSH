@@ -10,19 +10,19 @@ const { checkAuth, checkPermission } = require('../middlewares/auth.middleware.j
 adminStatusUpdateRouter.get(
   "/users",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("updateStatus", "read"),
   getAllUsers
 );
 adminStatusUpdateRouter.get(
   "/orders/:userId",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("updateStatus", "read"),
   getOrdersByUserController
 );
 adminStatusUpdateRouter.put(
   "/order/:orderId",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("updateStatus", "write"),
   updateOrderStatusController
 );
 

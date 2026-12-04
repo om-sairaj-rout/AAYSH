@@ -737,7 +737,7 @@ const OrderDetailsModal = ({
 const OrdersPage = () => {
   const { user } = useSelector((state) => state.auth);
   const hasGlobalAccess = hasGlobalDataAccess(user);
-  const canWrite = canAccess(user, "orders", "write");
+  const canWrite = canAccess(user, "allOrders", "write");
   const [activeSegment, setActiveSegment] = useState('All Orders');
   const [counts, setCounts] = useState({});
   const [allOrders, setAllOrders] = useState([]);
@@ -748,6 +748,7 @@ const OrdersPage = () => {
   const [searchType, setSearchType] = useState('orderId');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('all');
   const [selectedCompany, setSelectedCompany] = useState('ALL');
   const [companiesList, setCompaniesList] = useState([]);
   const [analyticsYear, setAnalyticsYear] = useState(String(new Date().getFullYear()));
@@ -826,6 +827,8 @@ const OrdersPage = () => {
         search: searchParams.search,
         searchType: searchParams.searchType,
         companyId: hasGlobalAccess ? selectedCompany : undefined,
+        paymentMethod:
+          paymentFilter !== 'all' ? paymentFilter : undefined,
         page: currentPage,
         perPage: ordersPerPage,
       });
@@ -851,6 +854,7 @@ const OrdersPage = () => {
     hasGlobalAccess,
     currentPage,
     ordersPerPage,
+    paymentFilter,
     startRequest,
     isLatestRequest,
   ]);
@@ -862,7 +866,7 @@ const OrdersPage = () => {
   useEffect(() => {
     setSelectedOrders([]);
     setCurrentPage(1);
-  }, [activeSegment, searchQuery, searchType, fromDate, toDate, selectedCompany]);
+  }, [activeSegment, searchQuery, searchType, fromDate, toDate, selectedCompany, paymentFilter]);
 
   // Compute Phone Number Frequencies across ALL loaded orders to identify repeat customers
   const phoneCounts = useMemo(() => {
@@ -1195,6 +1199,7 @@ const OrdersPage = () => {
     setSearchType('orderId');
     setFromDate('');
     setToDate('');
+    setPaymentFilter('all');
     setSelectedCompany('ALL');
   };
 
@@ -1427,7 +1432,24 @@ const OrdersPage = () => {
               }}
             />
 
-            {(isSearchActive(searchType, searchQuery) || fromDate || toDate || (hasGlobalAccess && selectedCompany !== 'ALL')) && (
+            <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Payment:</span>
+              <select
+                value={paymentFilter}
+                onChange={(e) => {
+                  setPaymentFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="bg-transparent text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+                aria-label="Filter by payment type"
+              >
+                <option value="all">All</option>
+                <option value="COD">COD</option>
+                <option value="Prepaid">Prepaid</option>
+              </select>
+            </div>
+
+            {(isSearchActive(searchType, searchQuery) || fromDate || toDate || paymentFilter !== 'all' || (hasGlobalAccess && selectedCompany !== 'ALL')) && (
               <button
                 onClick={clearFilters}
                 className="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition-colors"

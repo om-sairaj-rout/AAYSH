@@ -7,6 +7,7 @@ const {
   countSchedulesByPickupTabs,
   addScheduleCounts,
 } = require("./pickupScheduleListMerge");
+const { applyPickupDateRangeToMatch } = require("./pickupDateRangeFilter");
 
 const buildTabMatch = (tab) => {
   const todayStart = startOfDayIST(new Date());
@@ -124,11 +125,22 @@ const formatPickup = (pickup) => {
   };
 };
 
-const buildShipmentBasePipeline = (tab, companyFilterId, searchTerm) => {
+const buildShipmentBasePipeline = (
+  tab,
+  companyFilterId,
+  searchTerm,
+  pickupFrom,
+  pickupTo
+) => {
+  const tabMatch = applyPickupDateRangeToMatch(
+    buildTabMatch(tab),
+    pickupFrom,
+    pickupTo
+  );
   const baseMatch = {
     awbNumber: { $ne: "" },
     pickupStatus: { $in: ["Scheduled", "Failed", "Completed", "Cancelled"] },
-    ...buildTabMatch(tab),
+    ...tabMatch,
   };
 
   const pipeline = [
@@ -177,15 +189,44 @@ const buildShipmentBasePipeline = (tab, companyFilterId, searchTerm) => {
   return pipeline;
 };
 
-const countShipmentRows = async (tab, companyFilterId, searchTerm) => {
-  const pipeline = [...buildShipmentBasePipeline(tab, companyFilterId, searchTerm), { $count: "count" }];
+const countShipmentRows = async (
+  tab,
+  companyFilterId,
+  searchTerm,
+  pickupFrom,
+  pickupTo
+) => {
+  const pipeline = [
+    ...buildShipmentBasePipeline(
+      tab,
+      companyFilterId,
+      searchTerm,
+      pickupFrom,
+      pickupTo
+    ),
+    { $count: "count" },
+  ];
   const rows = await Shipping.aggregate(pipeline);
   return rows[0]?.count || 0;
 };
 
-const fetchShipmentBatch = async (tab, companyFilterId, searchTerm, skip, limit) => {
+const fetchShipmentBatch = async (
+  tab,
+  companyFilterId,
+  searchTerm,
+  skip,
+  limit,
+  pickupFrom,
+  pickupTo
+) => {
   const pipeline = [
-    ...buildShipmentBasePipeline(tab, companyFilterId, searchTerm),
+    ...buildShipmentBasePipeline(
+      tab,
+      companyFilterId,
+      searchTerm,
+      pickupFrom,
+      pickupTo
+    ),
     { $skip: skip },
     { $limit: limit },
   ];
@@ -207,12 +248,22 @@ const paginateMergedPickupPage = async ({
   skip,
   perPage,
   scheduleScope,
+  pickupFrom,
+  pickupTo,
 }) => {
-  const shipmentTotal = await countShipmentRows(tab, companyFilterId, searchTerm);
+  const shipmentTotal = await countShipmentRows(
+    tab,
+    companyFilterId,
+    searchTerm,
+    pickupFrom,
+    pickupTo
+  );
   const scheduleTotal = await countSchedulesForPickupTab({
     tab,
     search: searchTerm,
     baseScope: scheduleScope,
+    pickupFrom,
+    pickupTo,
   });
   const total = shipmentTotal + scheduleTotal;
   const targetEnd = skip + perPage;
@@ -232,7 +283,9 @@ const paginateMergedPickupPage = async ({
         companyFilterId,
         searchTerm,
         shipOffset,
-        SHIP_BATCH
+        SHIP_BATCH,
+        pickupFrom,
+        pickupTo
       );
       shipOffset += shipQueue.length;
     }
@@ -243,6 +296,8 @@ const paginateMergedPickupPage = async ({
         baseScope: scheduleScope,
         skip: schOffset,
         limit: SCH_BATCH,
+        pickupFrom,
+        pickupTo,
       });
       schOffset += schQueue.length;
     }
@@ -269,7 +324,7 @@ const paginateMergedPickupPage = async ({
   };
 };
 
-const countShipmentTabs = async (companyFilterId) => {
+const countShipmentTabs = async (companyFilterId, pickupFrom, pickupTo) => {
   const todayStart = startOfDayIST(new Date());
   const todayEnd = endOfDayIST(new Date());
 
@@ -302,44 +357,74 @@ const countShipmentTabs = async (companyFilterId) => {
     $facet: {
       today: [
         {
-          $match: {
-            pickupDate: { $gte: todayStart, $lte: todayEnd },
-            shippingStatus: { $ne: "Cancelled" },
-            pickupStatus: { $nin: ["Failed", "Cancelled"] },
-          },
+          $match: applyPickupDateRangeToMatch(
+            {
+              pickupDate: { $gte: todayStart, $lte: todayEnd },
+              shippingStatus: { $ne: "Cancelled" },
+              pickupStatus: { $nin: ["Failed", "Cancelled"] },
+            },
+            pickupFrom,
+            pickupTo
+          ),
         },
         { $count: "count" },
       ],
       future: [
         {
-          $match: {
-            pickupDate: { $gt: todayEnd },
-            shippingStatus: { $ne: "Cancelled" },
-            pickupStatus: { $nin: ["Failed", "Cancelled"] },
-          },
+          $match: applyPickupDateRangeToMatch(
+            {
+              pickupDate: { $gt: todayEnd },
+              shippingStatus: { $ne: "Cancelled" },
+              pickupStatus: { $nin: ["Failed", "Cancelled"] },
+            },
+            pickupFrom,
+            pickupTo
+          ),
         },
         { $count: "count" },
       ],
       failed: [
         {
-          $match: {
-            pickupStatus: "Failed",
-            shippingStatus: { $ne: "Cancelled" },
-          },
+          $match: applyPickupDateRangeToMatch(
+            {
+              pickupStatus: "Failed",
+              shippingStatus: { $ne: "Cancelled" },
+            },
+            pickupFrom,
+            pickupTo
+          ),
         },
         { $count: "count" },
       ],
-      completed: [{ $match: { pickupStatus: "Completed" } }, { $count: "count" }],
+      completed: [
+        {
+          $match: applyPickupDateRangeToMatch(
+            { pickupStatus: "Completed" },
+            pickupFrom,
+            pickupTo
+          ),
+        },
+        { $count: "count" },
+      ],
       scheduled: [
         {
-          $match: {
-            pickupStatus: "Scheduled",
-            shippingStatus: { $ne: "Cancelled" },
-          },
+          $match: applyPickupDateRangeToMatch(
+            {
+              pickupStatus: "Scheduled",
+              shippingStatus: { $ne: "Cancelled" },
+            },
+            pickupFrom,
+            pickupTo
+          ),
         },
         { $count: "count" },
       ],
-      all: [{ $count: "count" }],
+      all: [
+        {
+          $match: applyPickupDateRangeToMatch({}, pickupFrom, pickupTo),
+        },
+        { $count: "count" },
+      ],
     },
   });
 

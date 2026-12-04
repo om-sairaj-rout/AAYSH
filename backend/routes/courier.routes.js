@@ -46,28 +46,28 @@ const bulkDeleteAwbs =
 courierRouter.post(
   "/courier/add",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   addCourier
 );
 
 courierRouter.get(
   "/courier/all",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getCouriers
 );
 
 courierRouter.get(
   "/external/courier/courierList",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("allOrders", "read"),
   getCouriersExternal
 );
 
 courierRouter.post(
   "/awb/upload",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   upload.single("awbSheet"),
   uploadAwbSheet
 );
@@ -75,7 +75,7 @@ courierRouter.post(
 courierRouter.post(
   "/serviceability/upload",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   upload.single("serviceabilitySheet"),
   uploadServiceabilitySheet
 );
@@ -83,56 +83,56 @@ courierRouter.post(
 courierRouter.get(
   "/priority/:service",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("courierPriorityManagement", "read"),
   getCourierPriority
 );
 
 courierRouter.put(
   "/priority/:service",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   updateCourierPriority
 );
 
 courierRouter.put(
   "/courier/:courierId",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   updateCourier
 );
 
 courierRouter.delete(
   "/courier/:courierId",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   deleteCourier
 );
 
 courierRouter.get(
   "/courier/:courierId/awbs",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("courierPriorityManagement", "read"),
   getCourierAwbs
 );
 
 courierRouter.put(
   "/awb/:awbId",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   updateAwb
 );
 
 courierRouter.delete(
   "/awb/:awbId",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   deleteAwb
 );
 
 courierRouter.post(
   "/awb/bulk-delete",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("courierPriorityManagement", "write"),
   bulkDeleteAwbs
 );
 

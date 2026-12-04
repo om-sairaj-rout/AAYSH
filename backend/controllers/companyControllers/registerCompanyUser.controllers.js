@@ -4,11 +4,10 @@ const Company = require("../../models/company.model");
 const { COMPANY_ROLES } = require("../../constants/permissions");
 const {
   canManageCompanyUsers,
-  resolvePermissions,
   sanitizePermissionsInput,
-  getFullManagedAdminPermissions,
   isAdminCreatingOwnCompanyUser,
   isUnrestrictedAdmin,
+  isCompanyOwner,
 } = require("../../utils/permissions");
 const { mapUserResponse } = require("../../utils/companyUsers");
 const { respondWithError } = require("../../utils/mongoErrors");
@@ -16,6 +15,7 @@ const { respondWithError } = require("../../utils/mongoErrors");
 const assertCanManageTargetCompany = (req, companyID) => {
   if (isUnrestrictedAdmin(req.user)) return true;
   if (req.user.companyID !== companyID) return false;
+  if (isCompanyOwner(req.user)) return true;
   return canManageCompanyUsers(req.user);
 };
 
@@ -76,6 +76,12 @@ const registerCompanyUser = async (req, res) => {
       });
     }
 
+    if (isOwner && !isUnrestrictedAdmin(req.user)) {
+      return res.status(403).json({
+        message: "Only the platform administrator can assign company ownership",
+      });
+    }
+
     let resolvedCompanyRole = companyRole;
     if (isOwner) {
       resolvedCompanyRole = "owner";
@@ -101,19 +107,12 @@ const registerCompanyUser = async (req, res) => {
 
     const createAsManagedAdmin = isAdminCreatingOwnCompanyUser(req.user, companyID);
 
-    const sanitizedPermissions = sanitizePermissionsInput(
-      permissions ||
-        (createAsManagedAdmin ? getFullManagedAdminPermissions() : {}),
-      { stripAdminSections: !createAsManagedAdmin }
-    );
-    const resolvedPermissions = resolvePermissions(
-      resolvedCompanyRole,
-      sanitizedPermissions,
-      {
-        permissionsManaged: createAsManagedAdmin,
-        userRole: createAsManagedAdmin ? "admin" : "user",
-      }
-    );
+    const sanitizedPermissions =
+      resolvedCompanyRole === "owner"
+        ? {}
+        : sanitizePermissionsInput(permissions || {}, {
+            stripAdminSections: !createAsManagedAdmin,
+          });
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -135,7 +134,7 @@ const registerCompanyUser = async (req, res) => {
       logo: company.logo,
       role: createAsManagedAdmin ? "admin" : "user",
       companyRole: resolvedCompanyRole,
-      permissions: resolvedPermissions,
+      permissions: sanitizedPermissions,
       permissionsManaged: createAsManagedAdmin,
     });
 

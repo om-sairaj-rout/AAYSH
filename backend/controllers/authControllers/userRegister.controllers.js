@@ -140,9 +140,14 @@ const RegisterController = async (req, res) => {
       resolvedCompanyID = await generateCompanyId();
     }
 
-    const permissions = resolvePermissions(resolvedCompanyRole, {}, {
-      userRole: "user",
-    });
+    const permissions =
+      resolvedCompanyRole === "owner"
+        ? {}
+        : resolvePermissions(
+            resolvedCompanyRole,
+            {},
+            { userRole: "user", isOwner: false }
+          );
 
     let newUser = null;
 

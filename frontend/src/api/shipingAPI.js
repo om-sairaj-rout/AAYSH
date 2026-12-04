@@ -32,6 +32,8 @@ const buildPickupParams = ({
   countsOnly,
   includeCounts,
   includeCompanies,
+  from,
+  to,
 } = {}) => {
   const params = new URLSearchParams({
     page: String(page),
@@ -60,6 +62,12 @@ const buildPickupParams = ({
   }
   if (includeCompanies) {
     params.append("include_companies", "1");
+  }
+  if (from) {
+    params.append("from", from);
+  }
+  if (to) {
+    params.append("to", to);
   }
 
   return params;

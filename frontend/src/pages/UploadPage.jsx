@@ -7,7 +7,7 @@ import { canAccess } from '../utils/permissions';
 
 const UploadPage = () => {
   const { user } = useSelector((state) => state.auth);
-  const canWrite = canAccess(user, "upload", "write");
+  const canWrite = canAccess(user, "uploadReport", "write");
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({ type: '', message: '' });

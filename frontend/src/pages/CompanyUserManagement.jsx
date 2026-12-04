@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
   Building2,
   Users,
@@ -24,21 +24,20 @@ import {
   PERMISSION_SECTIONS,
   COMPANY_ROLES,
   buildDefaultPermissions,
-  buildAdminDelegatedDefaultPermissions,
+  buildEmptyTeamMemberPermissions,
   getTeamPermissionSections,
   isUnrestrictedAdmin,
 } from "../utils/permissions";
+import { authVerify } from "../store/slice/checkAuth";
 
-const createEmptyForm = (manager) => ({
+const createEmptyForm = () => ({
   fullName: "",
   email: "",
   password: "",
   mobile_number: "",
   companyRole: "operator",
   isOwner: false,
-  permissions: isUnrestrictedAdmin(manager)
-    ? buildAdminDelegatedDefaultPermissions()
-    : buildDefaultPermissions("operator"),
+  permissions: buildEmptyTeamMemberPermissions(),
 });
 
 const PermissionMatrix = ({ sections, permissions, onChange, disabled }) => (
@@ -52,31 +51,44 @@ const PermissionMatrix = ({ sections, permissions, onChange, disabled }) => (
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
-        {sections.map(([key, meta]) => (
-          <tr key={key}>
-            <td className="px-4 py-3 font-medium text-[#1B2B4B]">{meta.label}</td>
-            <td className="px-4 py-3 text-center">
-              <input
-                type="checkbox"
-                disabled={disabled}
-                checked={Boolean(permissions?.[key]?.read)}
-                onChange={(e) =>
-                  onChange(key, "read", e.target.checked)
-                }
-              />
-            </td>
-            <td className="px-4 py-3 text-center">
-              <input
-                type="checkbox"
-                disabled={disabled}
-                checked={Boolean(permissions?.[key]?.write)}
-                onChange={(e) =>
-                  onChange(key, "write", e.target.checked)
-                }
-              />
-            </td>
-          </tr>
-        ))}
+        {sections.map((row, index) => {
+          if (row.type === "heading") {
+            return (
+              <tr key={`heading-${row.label}`} className="bg-slate-50/80">
+                <td
+                  colSpan={3}
+                  className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                >
+                  {row.label}
+                </td>
+              </tr>
+            );
+          }
+          const { key, meta } = row;
+          return (
+            <tr key={key || `section-${index}`}>
+              <td className="px-4 py-3 font-medium text-[#1B2B4B] pl-6">
+                {meta.label}
+              </td>
+              <td className="px-4 py-3 text-center">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={Boolean(permissions?.[key]?.read)}
+                  onChange={(e) => onChange(key, "read", e.target.checked)}
+                />
+              </td>
+              <td className="px-4 py-3 text-center">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={Boolean(permissions?.[key]?.write)}
+                  onChange={(e) => onChange(key, "write", e.target.checked)}
+                />
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   </div>
@@ -103,11 +115,12 @@ const RoleBadge = ({ role }) => {
 const CompanyUserManagement = ({ companyID, backPath, backLabel }) => {
   const { confirm } = useConfirm();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { user: currentUser } = useSelector((state) => state.auth);
-  const teamPermissionSections = getTeamPermissionSections(currentUser);
+  const teamPermissionSections = getTeamPermissionSections(currentUser, companyID);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
-  const [form, setForm] = useState(() => createEmptyForm(currentUser));
+  const [form, setForm] = useState(() => createEmptyForm());
   const [editingUser, setEditingUser] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -142,12 +155,13 @@ const CompanyUserManagement = ({ companyID, backPath, backLabel }) => {
   };
 
   const handleRoleChange = (companyRole) => {
+    const isOwnerRole = companyRole === "owner";
     setForm((prev) => ({
       ...prev,
-      companyRole,
-      isOwner: companyRole === "owner",
-      permissions: isUnrestrictedAdmin(currentUser)
-        ? buildAdminDelegatedDefaultPermissions()
+      companyRole: isOwnerRole ? "operator" : companyRole,
+      isOwner: isOwnerRole,
+      permissions: isOwnerRole
+        ? buildEmptyTeamMemberPermissions()
         : buildDefaultPermissions(companyRole),
     }));
   };
@@ -164,11 +178,14 @@ const CompanyUserManagement = ({ companyID, backPath, backLabel }) => {
           permissions: form.permissions,
         });
         toast.success("User updated successfully");
+        if (editingUser._id === currentUser?._id) {
+          await dispatch(authVerify());
+        }
       } else {
         await registerCompanyUser(companyID, form);
         toast.success("User registered successfully");
       }
-      setForm(createEmptyForm(currentUser));
+      setForm(createEmptyForm());
       setEditingUser(null);
       await loadCompany();
     } catch (error) {
@@ -389,9 +406,9 @@ const CompanyUserManagement = ({ companyID, backPath, backLabel }) => {
                       ...prev,
                       isOwner: checked,
                       companyRole: checked ? "owner" : "operator",
-                      permissions: isUnrestrictedAdmin(currentUser)
-                        ? buildAdminDelegatedDefaultPermissions()
-                        : buildDefaultPermissions(checked ? "owner" : "operator"),
+                      permissions: checked
+                        ? buildEmptyTeamMemberPermissions()
+                        : buildDefaultPermissions("operator"),
                     }));
                   }}
                 />

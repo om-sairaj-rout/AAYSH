@@ -21,7 +21,7 @@ const { checkAuth, checkPermission } = require('../middlewares/auth.middleware.j
 uploadRouter.post(
     '/external/upload',
     checkAuth,
-    checkPermission("upload", "write"),
+    checkPermission("uploadReport", "write"),
     upload.single("file"),
     UploadController
 );
@@ -29,42 +29,42 @@ uploadRouter.post(
 uploadRouter.get(
     '/upload/history',
     checkAuth,
-    checkPermission("upload", "read"),
+    checkPermission("uploadReport", "read"),
     getUploadHistoryController
 );
 
 uploadRouter.delete(
     '/upload/history/:id',
     checkAuth,
-    checkPermission("upload", "write"),
+    checkPermission("uploadReport", "write"),
     deleteFileController
 );
 
 uploadRouter.get(
   "/status-update/companies",
   checkAuth,
-  checkPermission("upload", "read"),
+  checkPermission("uploadReport", "read"),
   getStatusUpdateCompaniesController
 );
 
 uploadRouter.get(
   "/download-company-orders/:companyID",
   checkAuth,
-  checkPermission("upload", "read"),
+  checkPermission("uploadReport", "read"),
   downloadCompanyOrdersExcelController
 );
 
 uploadRouter.get(
   "/download-user-orders/:userId",
   checkAuth,
-  checkPermission("upload", "read"),
+  checkPermission("uploadReport", "read"),
   downloadUserOrdersExcelController
 );
 
 uploadRouter.post(
   "/upload-status-excel/:companyID",
   checkAuth,
-  checkPermission("upload", "write"),
+  checkPermission("uploadReport", "write"),
   upload.single("file"),
   uploadAndUpdateStatusExcelController
 );

@@ -14,6 +14,7 @@ const mapUserResponse = (user) => {
     {
       permissionsManaged: user.permissionsManaged,
       userRole: user.role,
+      isOwner: user.companyRole === "owner",
     }
   );
 

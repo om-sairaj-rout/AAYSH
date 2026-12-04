@@ -20,63 +20,63 @@ const {
 rateRouter.post(
   "/rates/calculate",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("rateCalculator", "read"),
   calculateRateController
 );
 
 rateRouter.get(
   "/rates/pincode/:pincode",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("rateCalculator", "read"),
   lookupPincodeZone
 );
 
 rateRouter.get(
   "/rates",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("rateCalculator", "read"),
   getAllRateStructures
 );
 
 rateRouter.get(
   "/rates/company/:companyID/profile",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("rateManagement", "read"),
   getCompanyRateProfileController
 );
 
 rateRouter.put(
   "/rates/company/:companyID/profile",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("rateManagement", "write"),
   updateCompanyRateProfileController
 );
 
 rateRouter.get(
   "/rates/company/:companyID/:service",
   checkAuth,
-  checkPermission("update", "read"),
+  checkPermission("rateManagement", "read"),
   getCompanyRateStructureController
 );
 
 rateRouter.put(
   "/rates/company/:companyID/:service",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("rateManagement", "write"),
   updateCompanyRateStructureController
 );
 
 rateRouter.get(
   "/rates/:service",
   checkAuth,
-  checkPermission("orders", "read"),
+  checkPermission("rateCalculator", "read"),
   getRateStructure
 );
 
 rateRouter.put(
   "/rates/:service",
   checkAuth,
-  checkPermission("update", "write"),
+  checkPermission("rateManagement", "write"),
   updateRateStructure
 );
 

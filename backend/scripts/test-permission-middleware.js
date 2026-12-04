@@ -32,19 +32,27 @@ const runMiddleware = (middleware, user) =>
 const viewerUser = {
   role: "user",
   companyRole: "viewer",
-  permissions: resolvePermissions("viewer", {}, { userRole: "user" }),
+  permissions: resolvePermissions(
+    "viewer",
+    { orders: { read: true, write: false } },
+    { userRole: "user", isOwner: false }
+  ),
 };
 
 const operatorUser = {
   role: "user",
   companyRole: "operator",
-  permissions: resolvePermissions("operator", {}, { userRole: "user" }),
+  permissions: resolvePermissions(
+    "operator",
+    { allOrders: { read: true, write: true } },
+    { userRole: "user", isOwner: false }
+  ),
 };
 
 const ownerUser = {
   role: "user",
   companyRole: "owner",
-  permissions: resolvePermissions("owner", {}, { userRole: "user" }),
+  permissions: resolvePermissions("owner", {}, { userRole: "user", isOwner: true }),
 };
 
 const adminUser = {
@@ -82,10 +90,11 @@ const adminUser = {
     checkPermission("orders", "write"),
     {
       role: "user",
+      companyRole: "viewer",
       permissions: resolvePermissions(
         "viewer",
         { orders: { read: true, write: false } },
-        { userRole: "user" }
+        { userRole: "user", isOwner: false }
       ),
     }
   );

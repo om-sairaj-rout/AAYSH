@@ -4,6 +4,7 @@ const {
   getWalletSummary,
   adminAdjustWallet,
   listTransactions,
+  listTransactionFilterOptions,
   listRecharges,
   normalizeCompanyID,
 } = require("../../utils/walletService");
@@ -66,9 +67,28 @@ const getWalletTransactions = async (req, res) => {
       toDate: req.query.toDate,
       awb: req.query.awb,
       search: req.query.search,
+      weightRange: req.query.weightRange,
+      weightMinKg: req.query.weightMinKg,
+      weightMaxKg: req.query.weightMaxKg,
+      zoneLabel: req.query.zoneLabel,
     });
 
     return res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getWalletTransactionFilterOptions = async (req, res) => {
+  try {
+    const scope = resolveTargetCompany(req, req.query.companyID);
+    if (!scope.ok) {
+      return res.status(scope.status).json({ success: false, message: scope.message });
+    }
+
+    const options = await listTransactionFilterOptions();
+
+    return res.status(200).json({ success: true, data: options });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -329,6 +349,7 @@ const cancelWalletRecharge = async (req, res) => {
 module.exports = {
   getWalletOverview,
   getWalletTransactions,
+  getWalletTransactionFilterOptions,
   getWalletRecharges,
   initiateWalletRecharge,
   verifyWalletRecharge,
