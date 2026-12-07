@@ -94,7 +94,6 @@ const SideBar = ({ isOpen, setIsOpen, isCollapsed = false, onToggleCollapsed }) 
           subItems: [
             { name: "All Orders", path: "/reports/all-orders" },
             { name: "Order Report", path: "/reports/orders" },
-            { name: "AWB Tracking", path: "/orders/awb-tracking" },
             { name: "Product Catalog", path: "/catalog/products" },
           ],
         },
@@ -108,6 +107,11 @@ const SideBar = ({ isOpen, setIsOpen, isCollapsed = false, onToggleCollapsed }) 
           icon: <Wallet size={20} />,
           path: "/wallet",
         },
+        // {
+        //   name: "COD Remittance",
+        //   icon: <IndianRupee size={20} />,
+        //   path: "/cod-remittance",
+        // },
       ],
     },
     {
@@ -171,6 +175,11 @@ const SideBar = ({ isOpen, setIsOpen, isCollapsed = false, onToggleCollapsed }) 
           name: "Update Status",
           icon: <FileChartColumn size={20} />,
           path: "/update/status",
+        },
+        {
+          name: "COD Remittance",
+          icon: <IndianRupee size={20} />,
+          path: "/update/cod-remittance",
         },
       ],
     },

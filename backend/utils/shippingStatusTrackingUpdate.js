@@ -70,6 +70,7 @@ const applyShippingStatusWithTracking = async ({
   updatedBy = null,
   eventTime = new Date(),
   skipIfUnchanged = true,
+  skipTrackingRowCreate = false,
 }) => {
   const trimmedStatus = String(status || "").trim();
   const trimmedRemarks = String(remarks || "").trim();
@@ -118,7 +119,7 @@ const applyShippingStatusWithTracking = async ({
     lastTracking.failureReason === trimmedFailureReason;
 
   let trackingCreated = false;
-  if (!isDuplicate) {
+  if (!isDuplicate && !skipTrackingRowCreate) {
     await Tracking.create({
       shippingId: shipping._id,
       status: trimmedStatus,

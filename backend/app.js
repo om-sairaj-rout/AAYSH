@@ -35,6 +35,7 @@ const walletRouter = require('./routes/wallet.routes');
 const razorpayRouter = require('./routes/razorpay.routes');
 const pincodeZoneRouter = require('./routes/pincodeZone.routes');
 const delhiveryRouter = require('./routes/delhivery.routes');
+const codRemittanceRouter = require('./routes/codRemittance.routes');
 
 const app = express();
 
@@ -115,6 +116,7 @@ app.use('/api', walletRouter)
 app.use('/api', razorpayRouter)
 app.use('/api', pincodeZoneRouter)
 app.use('/api', delhiveryRouter)
+app.use('/api', codRemittanceRouter)
 
 
 connectToDB()

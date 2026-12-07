@@ -21,6 +21,11 @@ const {
   partitionTrackonEventsForSync,
   setTrackonCursor,
 } = require("./trackonTrackingCursors");
+const {
+  formatTrackonEventRemarks,
+  reconcileTrackonCourierEventTracking,
+  hasTrackonEventTrackingRow,
+} = require("./trackonTrackingEventReconcile");
 
 const DEFAULT_POLL_INTERVAL_MS = 20 * 60 * 1000;
 const DEFAULT_BATCH_SIZE = 40;
@@ -140,6 +145,57 @@ const findShippingsDueForTrackonTracking = async (limit) => {
   });
 };
 
+const applyTrackonRecognizedStatusEvent = async ({
+  shipping,
+  order,
+  ev,
+  targetStatus,
+  failureReason = "",
+}) => {
+  const eventTime = ev.eventAt || new Date();
+  const location = String(ev.city || "").trim();
+  const remarks = formatTrackonEventRemarks(ev);
+
+  const reconcile = await reconcileTrackonCourierEventTracking({
+    shippingId: shipping._id,
+    trackingCode: ev.trackingCode,
+    eventTime,
+    location,
+    correctStatus: targetStatus,
+    correctRemarks: remarks,
+  });
+
+  const skipTrackingRowCreate =
+    reconcile.skipCreate ||
+    (await hasTrackonEventTrackingRow({
+      shippingId: shipping._id,
+      trackingCode: ev.trackingCode,
+      eventTime,
+      location,
+      status: targetStatus,
+      remarks,
+    }));
+
+  const result = await applyShippingStatusWithTracking({
+    shipping,
+    order,
+    status: targetStatus,
+    remarks,
+    failureReason,
+    location,
+    eventTime,
+    updatedBy: null,
+    skipIfUnchanged: true,
+    skipTrackingRowCreate,
+  });
+
+  return {
+    ...result,
+    reconciledUpdates: reconcile.updated,
+    reconciledRemoved: reconcile.removed,
+  };
+};
+
 const syncTrackonShippingFromTrack = async (shipping, order, trackonRaw) => {
   const parsed = parseTrackonTrackingPayload(trackonRaw);
   if (!parsed.ok) {
@@ -218,18 +274,19 @@ const syncTrackonShippingFromTrack = async (shipping, order, trackonRaw) => {
       continue;
     }
 
-    const result = await applyShippingStatusWithTracking({
+    const result = await applyTrackonRecognizedStatusEvent({
       shipping,
       order,
-      status: targetStatus,
-      remarks,
-      failureReason: targetStatus === "Undelivered" ? ev.ndrReason || remarks : "",
-      location,
-      eventTime,
-      updatedBy: null,
-      skipIfUnchanged: true,
+      ev,
+      targetStatus,
+      failureReason:
+        targetStatus === "Undelivered" ? ev.ndrReason || remarks : "",
     });
-    anyChanged = anyChanged || result.changed;
+    anyChanged =
+      anyChanged ||
+      result.changed ||
+      result.reconciledUpdates > 0 ||
+      result.reconciledRemoved > 0;
     setTrackonCursor(shipping, awb, eventTime, ev.syncKey);
   }
 
@@ -249,21 +306,21 @@ const syncTrackonShippingFromTrack = async (shipping, order, trackonRaw) => {
         .filter(Boolean)
         .join(" ");
 
-    const result = await applyShippingStatusWithTracking({
+    const result = await applyTrackonRecognizedStatusEvent({
       shipping,
       order,
-      status: bestForward.mapped.aayshStatus,
-      remarks,
+      ev: bestForward.ev,
+      targetStatus: bestForward.mapped.aayshStatus,
       failureReason:
         bestForward.mapped.aayshStatus === "Undelivered"
           ? bestForward.ev.ndrReason || remarks
           : "",
-      location,
-      eventTime,
-      updatedBy: null,
-      skipIfUnchanged: true,
     });
-    anyChanged = anyChanged || result.changed;
+    anyChanged =
+      anyChanged ||
+      result.changed ||
+      result.reconciledUpdates > 0 ||
+      result.reconciledRemoved > 0;
     const bestSyncKey =
       bestForward.ev.syncKey ||
       buildTrackonEventSyncKey({

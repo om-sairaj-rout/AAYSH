@@ -56,6 +56,11 @@ const GRANULAR_PERMISSION_SECTIONS = {
     paths: ["/user/remove-account"],
   },
   teamManagement: { label: "Team Management", paths: ["/company/team"] },
+  codRemittance: { label: "COD Remittance", paths: ["/cod-remittance"] },
+  codRemittanceAdmin: {
+    label: "COD Remittance",
+    paths: ["/update/cod-remittance"],
+  },
 };
 
 const ADMIN_ONLY_GRANULAR_KEYS = [
@@ -73,6 +78,7 @@ const ADMIN_ONLY_GRANULAR_KEYS = [
   "createUserAccount",
   "editUserProfile",
   "removeUserAccount",
+  "codRemittanceAdmin",
 ];
 
 const ALL_SECTION_KEYS = Object.keys(GRANULAR_PERMISSION_SECTIONS);

@@ -26,6 +26,8 @@ export const GRANULAR_PERMISSION_SECTIONS = {
   editUserProfile: { label: "Edit User Profile" },
   removeUserAccount: { label: "Remove User Account" },
   teamManagement: { label: "Team Management" },
+  codRemittance: { label: "COD Remittance" },
+  codRemittanceAdmin: { label: "COD Remittance" },
 };
 
 export const PERMISSION_SECTIONS = GRANULAR_PERMISSION_SECTIONS;
@@ -45,6 +47,7 @@ export const ADMIN_ONLY_SECTIONS = [
   "createUserAccount",
   "editUserProfile",
   "removeUserAccount",
+  "codRemittanceAdmin",
 ];
 
 const LEGACY_TO_GRANULAR_CHILDREN = {
@@ -121,12 +124,17 @@ export const TEAM_PERMISSION_GROUPS = [
       "invoiceGeneration",
       "orderUpdateManagement",
       "updateStatus",
+      "codRemittanceAdmin",
     ],
     adminOnly: true,
   },
   {
     heading: "Pickup Details",
     keys: ["pickupManagement", "reversePickup"],
+  },
+  {
+    heading: "COD",
+    keys: ["codRemittance"],
   },
   {
     heading: "Support",
@@ -193,6 +201,8 @@ const PATH_SECTION_MAP = {
   "/user/edit-account": "editUserProfile",
   "/user/remove-account": "removeUserAccount",
   "/company/team": "teamManagement",
+  "/cod-remittance": "codRemittance",
+  "/update/cod-remittance": "codRemittanceAdmin",
 };
 
 export const isUnrestrictedAdmin = (user) =>

@@ -41,6 +41,8 @@ import ReversePickupRoute from "./ReversePickupRoute.jsx";
 import SupportTicketsPage from "./pages/SupportTicketsPage.jsx";
 import AdminTicketsRoute from "./AdminTicketsRoute.jsx";
 import PathPermissionRoute from "./PathPermissionRoute.jsx";
+import AdminCodRemittancePage from "./pages/AdminCodRemittancePage.jsx";
+import UserCodRemittancePage from "./pages/UserCodRemittancePage.jsx";
 
 const guard = (path, element, action = "read") => (
   <PathPermissionRoute path={path} action={action}>
@@ -65,9 +67,14 @@ const router = createBrowserRouter([
       { path: "/reports/orders", element: guard("/reports/orders", <OrderByDateInfo />) },
       { path: "/rate-calculator", element: guard("/rate-calculator", <RateCalculator />) },
       { path: "/wallet", element: guard("/wallet", <WalletPage />) },
+      { path: "/cod-remittance", element: guard("/cod-remittance", <UserCodRemittancePage />) },
       { path: "/upload/order-reports", element: guard("/upload/order-reports", <UploadPage />) },
       { path: "/upload/template", element: guard("/upload/template", <TemplatePage />) },
       { path: "/update/status", element: guard("/update/status", <ExcelReportsPage />) },
+      {
+        path: "/update/cod-remittance",
+        element: guard("/update/cod-remittance", <AdminCodRemittancePage />),
+      },
       { path: "/reports/all-orders", element: guard("/reports/all-orders", <OrdersPage />) },
       { path: "/orders/awb-tracking", element: guard("/orders/awb-tracking", <PortalAwbTrackingPage />) },
       {

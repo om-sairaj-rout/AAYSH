@@ -31,6 +31,10 @@ const {
   claimShippingsForTrackonPoll,
   trackingClaimTtlMs,
 } = require("../services/trackon/trackonTrackingSync.service");
+const {
+  planTrackonEventReconciliation,
+  unknownTrackonPlaceholderRemarks,
+} = require("../services/trackon/trackonTrackingEventReconcile");
 
 const samplePayload = (overrides = {}) => ({
   summaryTrack: {
@@ -521,6 +525,211 @@ assert.strictEqual(
   shouldApplyTrackonMappedStatus("Out For Delivery", "Shipped"),
   false
 );
+
+/** Live Trackon response shape for AWB 100475083696 (OFD via DRFG). */
+const awb100475083696Payload = {
+  summaryTrack: null,
+  CustomersummaryTrack: {
+    AWBNO: "100475083696",
+    REF_NO: "",
+    BOOKING_DATE: "03/12/2026",
+    EDD: "07/12/2026",
+    ORIGIN: "NDAPH2 - NOIDA PHASE 2 BRANCH",
+    NO_OF_PIECES: "1",
+    PINCODE: "134113",
+    DESTINATION: "PANCHKULA",
+    PRODUCT: "SBOOK",
+    SERVICE_TYPE: "SURFACE",
+    CURRENT_STATUS: "OUT FOR DELIVERY",
+    CURRENT_CITY: "PKLH-PANCHKULA BRANCH, HARYANA",
+    EVENTDATE: "05/12/2026",
+    EVENTTIME: "11:14:00",
+    TRACKING_CODE: "DRFG",
+    NDR_REASON: "",
+    PODUrl: "",
+  },
+  lstDetails: [
+    {
+      CURRENT_CITY: "PKLH-PANCHKULA BRANCH, HARYANA",
+      CURRENT_STATUS: "OUT FOR DELIVERY",
+      EVENTDATE: "05/12/2026",
+      EVENTTIME: "11:14:00",
+      TRACKING_CODE: "DRFG",
+    },
+    {
+      CURRENT_CITY: "DELAP-DELHI NORTH SUPER HUB, DELHI",
+      CURRENT_STATUS: "IN TRANSIT TO PANCHKULA BRANCH",
+      EVENTDATE: "04/12/2026",
+      EVENTTIME: "17:47:37",
+      TRACKING_CODE: "CDOT",
+    },
+    {
+      CURRENT_CITY: "NDAPH2-NOIDA PHASE 2 BRANCH, UTTAR PRADESH",
+      CURRENT_STATUS: "IN TRANSIT TO DELHI NORTH SUPER HUB",
+      EVENTDATE: "03/12/2026",
+      EVENTTIME: "20:37:06",
+      TRACKING_CODE: "CDOT",
+    },
+    {
+      CURRENT_CITY: "NDAPH2-NOIDA PHASE 2 BRANCH, UTTAR PRADESH",
+      CURRENT_STATUS: "S/MENT BOOKED",
+      EVENTDATE: "03/12/2026",
+      EVENTTIME: "19:43:00",
+      TRACKING_CODE: "BOKD",
+    },
+    {
+      CURRENT_CITY: "DELRP2-RAJENDER PLACE-2, DELHI",
+      CURRENT_STATUS: "S/MENT PICKED UP",
+      EVENTDATE: "03/12/2026",
+      EVENTTIME: "18:31:00",
+      TRACKING_CODE: "FMDT",
+    },
+  ],
+  ResponseStatus: {
+    ErrorCode: null,
+    Message: "SUCCESS",
+    StackTrace: null,
+    Errors: null,
+  },
+};
+
+assert.strictEqual(mapTrackonCodeToAaysh("DRFG").aayshStatus, "Out For Delivery");
+assert.strictEqual(TRACKON_CODE_TO_AAYSH.DRFG, "Out For Delivery");
+
+const parsed100475083696 = parseTrackonTrackingPayload(awb100475083696Payload);
+assert.strictEqual(parsed100475083696.ok, true);
+assert.strictEqual(parsed100475083696.awb, "100475083696");
+assert.strictEqual(parsed100475083696.summarySource, "CustomersummaryTrack");
+
+const best100475083696 = pickBestForwardTrackonStatusEvent(parsed100475083696.events);
+assert.ok(best100475083696, "best-forward should select DRFG OFD scan");
+assert.strictEqual(best100475083696.ev.trackingCode, "DRFG");
+assert.strictEqual(best100475083696.mapped.aayshStatus, "Out For Delivery");
+
+const inTransitStuck100475083696 = {
+  awbNumber: "100475083696",
+  shippingStatus: "In Transit",
+  trackonLastSyncedEventAt: parseTrackonEventDateTime("04/12/2026", "17:47:37"),
+  trackonLastSyncedEventKey:
+    "100475083696|CDOT|2026-12-04T12:17:00.000Z|in transit to panchkula branch|delap-delhi north super hub, delhi|in transit to panchkula branch",
+  trackonPackageTrackCursors: [
+    {
+      waybill: "100475083696",
+      lastSyncedScanAt: parseTrackonEventDateTime("04/12/2026", "17:47:37"),
+      lastSyncedScanKey:
+        "100475083696|CDOT|2026-12-04T12:17:00.000Z|in transit to panchkula branch|delap-delhi north super hub, delhi|in transit to panchkula branch",
+    },
+  ],
+};
+
+const { newEvents: drfgPartitioned } = partitionTrackonEventsForSync(
+  inTransitStuck100475083696,
+  parsed100475083696.events,
+  "100475083696",
+  buildTrackonEventSyncKey,
+  mapTrackonCodeToAaysh
+);
+assert.ok(
+  drfgPartitioned.some((ev) => ev.trackingCode === "DRFG"),
+  "DRFG remains eligible in partitioned sync after CDOT cursor"
+);
+assert.strictEqual(
+  shouldApplyTrackonMappedStatus(
+    inTransitStuck100475083696.shippingStatus,
+    "Out For Delivery"
+  ),
+  true,
+  "In Transit should advance to Out For Delivery"
+);
+
+const drfgEventAt = parseTrackonEventDateTime("05/12/2026", "11:14:00");
+const drfgSyncKey = buildTrackonEventSyncKey({
+  awb: "100475083696",
+  trackingCode: "DRFG",
+  eventAt: drfgEventAt,
+  currentStatus: "OUT FOR DELIVERY",
+  city: "PKLH-PANCHKULA BRANCH, HARYANA",
+  remarks: "OUT FOR DELIVERY",
+});
+
+const priorUnknownDrfgCursor = {
+  ...inTransitStuck100475083696,
+  shippingStatus: "In Transit",
+  trackonLastSyncedEventAt: drfgEventAt,
+  trackonLastSyncedEventKey: drfgSyncKey,
+  trackonPackageTrackCursors: [
+    {
+      waybill: "100475083696",
+      lastSyncedScanAt: drfgEventAt,
+      lastSyncedScanKey: drfgSyncKey,
+    },
+  ],
+};
+
+const { newEvents: replayAfterUnknownDrfg } = partitionTrackonEventsForSync(
+  priorUnknownDrfgCursor,
+  parsed100475083696.events,
+  "100475083696",
+  buildTrackonEventSyncKey,
+  mapTrackonCodeToAaysh
+);
+assert.strictEqual(
+  replayAfterUnknownDrfg.length,
+  0,
+  "partition skips replay when DRFG cursor already stored"
+);
+const rescueAfterUnknownDrfg = pickBestForwardTrackonStatusEvent(
+  parsed100475083696.events
+);
+assert.strictEqual(rescueAfterUnknownDrfg.mapped.aayshStatus, "Out For Delivery");
+assert.strictEqual(
+  shouldApplyTrackonMappedStatus(
+    priorUnknownDrfgCursor.shippingStatus,
+    rescueAfterUnknownDrfg.mapped.aayshStatus
+  ),
+  true,
+  "best-forward still promotes to OFD after prior unknown DRFG ingestion"
+);
+
+assert.strictEqual(
+  shouldApplyTrackonMappedStatus("Delivered", "Out For Delivery"),
+  false,
+  "Delivered must not downgrade to Out For Delivery"
+);
+
+const drfgEventTime = parseTrackonEventDateTime("05/12/2026", "11:14:00");
+const drfgLocation = "PKLH-PANCHKULA BRANCH, HARYANA";
+const drfgRemarks = "OUT FOR DELIVERY";
+const unknownToRecognizedPlan = planTrackonEventReconciliation(
+  [
+    {
+      _id: "legacy-unknown",
+      status: "In Transit",
+      location: drfgLocation,
+      remarks: unknownTrackonPlaceholderRemarks("DRFG", drfgRemarks),
+      eventTime: drfgEventTime,
+      createdAt: new Date("2026-12-05T06:10:25.936Z"),
+    },
+    {
+      _id: "duplicate-canonical",
+      status: "Out For Delivery",
+      location: drfgLocation,
+      remarks: drfgRemarks,
+      eventTime: drfgEventTime,
+      createdAt: new Date("2026-12-05T06:12:00.000Z"),
+    },
+  ],
+  {
+    trackingCode: "DRFG",
+    eventTime: drfgEventTime,
+    location: drfgLocation,
+    correctStatus: "Out For Delivery",
+    correctRemarks: drfgRemarks,
+  }
+);
+assert.deepStrictEqual(unknownToRecognizedPlan.updateIds, ["legacy-unknown"]);
+assert.ok(unknownToRecognizedPlan.deleteIds.includes("duplicate-canonical"));
+assert.strictEqual(unknownToRecognizedPlan.skipCreate, true);
 
 const prevEnabled = process.env.TRACKON_TRACKING_ENABLED;
 process.env.TRACKON_TRACKING_ENABLED = "false";

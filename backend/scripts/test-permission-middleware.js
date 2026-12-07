@@ -117,6 +117,43 @@ const adminUser = {
     "owner userCanAccess denies companies section"
   );
 
+  const assignAwbGuard = checkPermission("allOrders", "write");
+
+  const assignDeniedViewer = await runMiddleware(assignAwbGuard, viewerUser);
+  assert(assignDeniedViewer === 403, "assign AWB: viewer (no allOrders write) returns 403");
+
+  const assignAllowedOperator = await runMiddleware(assignAwbGuard, operatorUser);
+  assert(
+    assignAllowedOperator === 200,
+    "assign AWB: operator with allOrders write returns 200"
+  );
+
+  const assignAllowedOwner = await runMiddleware(assignAwbGuard, ownerUser);
+  assert(assignAllowedOwner === 200, "assign AWB: company owner returns 200");
+
+  const assignAllowedAdmin = await runMiddleware(assignAwbGuard, adminUser);
+  assert(assignAllowedAdmin === 200, "assign AWB: unrestricted admin returns 200");
+
+  assert(
+    !userCanAccess(operatorUser, "awbManagement", "write"),
+    "operator cannot access awbManagement (ship uses allOrders only)"
+  );
+
+  const delegatedLimited = {
+    role: "admin",
+    permissionsManaged: true,
+    permissions: resolvePermissions(
+      "admin",
+      { allOrders: { read: true, write: true } },
+      { userRole: "admin", isOwner: false }
+    ),
+  };
+  const assignDelegatedAdmin = await runMiddleware(assignAwbGuard, delegatedLimited);
+  assert(
+    assignDelegatedAdmin === 200,
+    "assign AWB: delegated admin with allOrders write returns 200"
+  );
+
   console.log(`Middleware tests: ${passed} passed, ${failed} failed`);
   process.exit(failed > 0 ? 1 : 0);
 })();

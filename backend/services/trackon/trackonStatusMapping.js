@@ -46,6 +46,7 @@ const TRACKON_CODE_TO_AAYSH = Object.freeze({
   RELE: "In Transit",
   DRSG: "Out For Delivery",
   DRSF: "Out For Delivery",
+  DRFG: "Out For Delivery",
   DDUB: "Delivered",
   DDUF: "Delivered",
   DDUA: "Delivered",
