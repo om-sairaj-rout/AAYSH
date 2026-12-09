@@ -6,7 +6,7 @@ const getExternalShipmentsController = require("../controllers/shipmentControlle
 const getExternalShipmentByIdController = require("../controllers/shipmentControllers/getExternalShipmentById.controllers");
 const uploadShipmentPodController = require("../controllers/shipmentControllers/uploadShipmentPod.controllers");
 const getShipmentPodUrlController = require("../controllers/shipmentControllers/getShipmentPodUrl.controllers");
-const { checkAuth, checkPermission } = require("../middlewares/auth.middleware");
+const { checkAuth, checkPermission, checkAnyPermission } = require("../middlewares/auth.middleware");
 const podUpload = require("../middlewares/podUpload.middleware");
 
 shipmentRouter.get(
@@ -33,7 +33,7 @@ shipmentRouter.post(
 shipmentRouter.post(
   "/admin/shipments/awb/:awbNumber/pod",
   checkAuth,
-  checkPermission("awbManagement", "write"),
+  checkAnyPermission(["awbManagement", "updateStatus"], "write"),
   podUpload.single("pod"),
   uploadShipmentPodController
 );

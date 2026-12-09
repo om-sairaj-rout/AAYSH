@@ -154,6 +154,96 @@ const adminUser = {
     "assign AWB: delegated admin with allOrders write returns 200"
   );
 
+  const walletReadOnlyUser = {
+    role: "user",
+    companyRole: "viewer",
+    permissions: resolvePermissions(
+      "viewer",
+      { wallet: { read: true, write: false } },
+      { userRole: "user", isOwner: false }
+    ),
+  };
+
+  const walletWriteDenied = await runMiddleware(
+    checkPermission("wallet", "write"),
+    walletReadOnlyUser
+  );
+  assert(walletWriteDenied === 403, "wallet read-only cannot write");
+
+  const walletReadAllowed = await runMiddleware(
+    checkPermission("wallet", "read"),
+    walletReadOnlyUser
+  );
+  assert(walletReadAllowed === 200, "wallet read-only can read");
+
+  const delegatedInvoiceReadOnly = {
+    role: "admin",
+    permissionsManaged: true,
+    permissions: resolvePermissions(
+      "admin",
+      {
+        invoiceGeneration: { read: true, write: false },
+        rateManagement: { read: true, write: false },
+      },
+      { userRole: "admin", isOwner: false, permissionsManaged: true }
+    ),
+  };
+
+  const invoicePreviewDenied = await runMiddleware(
+    checkPermission("invoiceGeneration", "write"),
+    delegatedInvoiceReadOnly
+  );
+  assert(
+    invoicePreviewDenied === 403,
+    "invoice read-only cannot use write-guarded preview"
+  );
+
+  const invoiceHistoryRead = await runMiddleware(
+    checkPermission("invoiceGeneration", "read"),
+    delegatedInvoiceReadOnly
+  );
+  assert(invoiceHistoryRead === 200, "invoice read-only can read history");
+
+  const rateWriteDenied = await runMiddleware(
+    checkPermission("rateManagement", "write"),
+    delegatedInvoiceReadOnly
+  );
+  assert(rateWriteDenied === 403, "rate management read-only cannot write");
+
+  const rateReadAllowed = await runMiddleware(
+    checkPermission("rateManagement", "read"),
+    delegatedInvoiceReadOnly
+  );
+  assert(rateReadAllowed === 200, "rate management read-only can read");
+
+  const shippingRateUser = {
+    role: "user",
+    companyRole: "operator",
+    permissions: resolvePermissions(
+      "operator",
+      {
+        allOrders: { read: true, write: true },
+        rateCalculator: { read: true, write: false },
+      },
+      { userRole: "user", isOwner: false }
+    ),
+  };
+
+  const rateCalculatorShip = await runMiddleware(
+    checkPermission("rateCalculator", "read"),
+    shippingRateUser
+  );
+  assert(
+    rateCalculatorShip === 200,
+    "shipping rate calculate does not require rateManagement write"
+  );
+
+  const companyOwnerWallet = await runMiddleware(
+    checkPermission("wallet", "write"),
+    ownerUser
+  );
+  assert(companyOwnerWallet === 200, "company owner retains full wallet access");
+
   console.log(`Middleware tests: ${passed} passed, ${failed} failed`);
   process.exit(failed > 0 ? 1 : 0);
 })();

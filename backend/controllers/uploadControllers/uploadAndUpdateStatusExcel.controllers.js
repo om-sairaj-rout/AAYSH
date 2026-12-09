@@ -49,9 +49,22 @@ const uploadAndUpdateStatusExcel = async (req, res) => {
   try {
     const { companyID } = req.params;
     const file = req.file;
+    const normalizedCompanyID = String(companyID).trim().toUpperCase();
+
+    if (req.user?.role !== "admin") {
+      const userCompany = String(req.user?.companyID || "")
+        .trim()
+        .toUpperCase();
+      if (!userCompany || userCompany !== normalizedCompanyID) {
+        return res.status(403).json({
+          success: false,
+          message: "You cannot update status for another company.",
+        });
+      }
+    }
 
     const company = await Company.findOne({
-      companyID: String(companyID).trim().toUpperCase(),
+      companyID: normalizedCompanyID,
     })
       .select("companyID")
       .lean();

@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { IndianRupee, Download, Upload, Wallet } from "lucide-react";
 import { toast } from "../utils/toast";
 import { hasGlobalDataAccess } from "../utils/permissions";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import OrderDateRangePicker from "../components/OrderDateRangePicker";
 import { formatDisplayDate } from "../utils/dateTime";
 import {
@@ -112,7 +112,7 @@ const AdminCodRemittancePage = () => {
 
   useEffect(() => {
     if (globalScope) {
-      getCompanies()
+      getCompanySelector()
         .then((res) => setCompanies(res.companies || res.data || res.payload || []))
         .catch(() => {});
     }

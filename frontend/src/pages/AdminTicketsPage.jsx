@@ -18,7 +18,7 @@ import TicketChatPanel from "../components/TicketChatPanel";
 import { formatTicketIssueTypes } from "../utils/ticketIssueTypes";
 import UnreadDot from "../components/UnreadDot";
 import { notifyTicketUnreadChanged } from "../utils/ticketHelpers";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 
 const STATUS_STYLES = {
   pending: "bg-amber-50 text-amber-700 border-amber-200",
@@ -72,7 +72,7 @@ const AdminTicketsPage = () => {
   };
 
   useEffect(() => {
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         if (res.success) setCompaniesList(res.companies || []);
       })

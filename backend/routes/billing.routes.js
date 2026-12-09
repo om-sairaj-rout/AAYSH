@@ -18,14 +18,14 @@ const {
 billingRouter.post(
   "/billing/invoice/preview",
   checkAuth,
-  checkPermission("invoiceGeneration", "read"),
+  checkPermission("invoiceGeneration", "write"),
   previewBillingInvoice
 );
 
 billingRouter.post(
   "/billing/invoice/preview-excel",
   checkAuth,
-  checkPermission("invoiceGeneration", "read"),
+  checkPermission("invoiceGeneration", "write"),
   upload.single("file"),
   previewBillingInvoiceFromExcel
 );

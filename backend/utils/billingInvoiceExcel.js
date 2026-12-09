@@ -1,5 +1,5 @@
 const XLSX = require("xlsx");
-const { TABLE_HEADERS, lineToTableRow, formatMoney } = require("./billingInvoiceTable");
+const { resolveInvoiceTableLayout, lineToTableRow, formatMoney } = require("./billingInvoiceTable");
 const {
   DEFAULT_ISSUER,
   DEFAULT_BANK,
@@ -8,9 +8,6 @@ const {
   DEFAULT_PREPARED_BY,
 } = require("./billingInvoiceConstants");
 const { resolveStateCode } = require("./indianStateCodes");
-
-const COL_COUNT = TABLE_HEADERS.length;
-const RIGHT_COL = Math.ceil(COL_COUNT / 2);
 
 const formatDisplayDate = (isoDate) => {
   if (!isoDate) return "";
@@ -21,12 +18,12 @@ const formatDisplayDate = (isoDate) => {
 
 const formatBillAmount = (value) => formatMoney(Math.round(Number(value || 0)));
 
-const emptyRow = () => Array(COL_COUNT).fill("");
+const emptyRow = (colCount) => Array(colCount).fill("");
 
-const dualRow = (left, right) => {
-  const row = emptyRow();
+const dualRow = (left, right, colCount, rightCol) => {
+  const row = emptyRow(colCount);
   row[0] = left;
-  row[RIGHT_COL] = right;
+  row[rightCol] = right;
   return row;
 };
 
@@ -40,6 +37,11 @@ const buildExcelBuffer = (invoice) => {
   const bank = DEFAULT_BANK;
   const totals = invoice.totals || {};
   const note = DEFAULT_FOOTER_NOTE;
+  const billGstin = String(company.gstin || "").trim();
+
+  const tableLayout = resolveInvoiceTableLayout(invoice);
+  const COL_COUNT = tableLayout.headers.length;
+  const RIGHT_COL = Math.ceil(COL_COUNT / 2);
 
   const periodFrom = meta.billPeriodFrom || "";
   const periodTo = meta.billPeriodTo || "";
@@ -50,44 +52,82 @@ const buildExcelBuffer = (invoice) => {
   const billCityLine = [company.city, company.state, company.zip_code].filter(Boolean).join(" ");
 
   const rows = [];
-  rows.push(["TAX INVOICE", ...emptyRow().slice(1)]);
-  rows.push(emptyRow());
-  rows.push(dualRow(issuer.name, `Bill To.: ${company.companyName || ""}`));
-  rows.push(dualRow(issuer.addressLine1, company.address || ""));
-  rows.push(dualRow(issuer.cityPin, billCityLine));
-  rows.push(dualRow(`TEL: ${issuer.phone}`, periodText ? `Invoice Period: ${periodText}` : ""));
+  rows.push(["TAX INVOICE", ...emptyRow(COL_COUNT).slice(1)]);
+  rows.push(emptyRow(COL_COUNT));
+  rows.push(dualRow(issuer.name, `Bill To.: ${company.companyName || ""}`, COL_COUNT, RIGHT_COL));
+  rows.push(dualRow(issuer.addressLine1, company.address || "", COL_COUNT, RIGHT_COL));
+  rows.push(dualRow(issuer.cityPin, billCityLine, COL_COUNT, RIGHT_COL));
+  if (billGstin) {
+    rows.push(dualRow(`TEL: ${issuer.phone}`, `GST No.: ${billGstin}`, COL_COUNT, RIGHT_COL));
+  } else {
+    rows.push(
+      dualRow(
+        `TEL: ${issuer.phone}`,
+        periodText ? `Invoice Period: ${periodText}` : "",
+        COL_COUNT,
+        RIGHT_COL
+      )
+    );
+  }
   rows.push(
     dualRow(
       `E-mail: ${issuer.email}`,
-      `Invoice No.: ${meta.invoiceNumber || ""}`
+      billGstin && periodText
+        ? `Invoice Period: ${periodText}`
+        : `Invoice No.: ${meta.invoiceNumber || ""}`,
+      COL_COUNT,
+      RIGHT_COL
     )
   );
   rows.push(
     dualRow(
       `GST No.: ${issuer.gstin}`,
-      `Invoice Date: ${formatDisplayDate(meta.invoiceDate)}`
+      billGstin
+        ? `Invoice No.: ${meta.invoiceNumber || ""}`
+        : `Invoice Date: ${formatDisplayDate(meta.invoiceDate)}`,
+      COL_COUNT,
+      RIGHT_COL
     )
   );
-  const stateRow = emptyRow();
+  if (billGstin) {
+    rows.push(
+      dualRow(
+        "",
+        `Invoice Date: ${formatDisplayDate(meta.invoiceDate)}`,
+        COL_COUNT,
+        RIGHT_COL
+      )
+    );
+  } else if (periodText) {
+    rows.push(
+      dualRow(
+        "",
+        `Invoice Date: ${formatDisplayDate(meta.invoiceDate)}`,
+        COL_COUNT,
+        RIGHT_COL
+      )
+    );
+  }
+  const stateRow = emptyRow(COL_COUNT);
   stateRow[0] = `STATE: ${issuer.state}`;
   stateRow[1] = `STATE Code: ${issuer.stateCode}`;
   stateRow[RIGHT_COL] = `STATE: ${company.state || ""}`;
   stateRow[RIGHT_COL + 1] = `STATE Code: ${company.stateCode || ""}`;
   rows.push(stateRow);
-  rows.push(emptyRow());
+  rows.push(emptyRow(COL_COUNT));
 
-  rows.push([...TABLE_HEADERS]);
+  rows.push([...tableLayout.headers]);
   (invoice.lines || []).forEach((line, index) => {
-    rows.push(lineToTableRow(line, index));
+    rows.push(lineToTableRow(line, index, tableLayout));
   });
-  rows.push(emptyRow());
+  rows.push(emptyRow(COL_COUNT));
 
-  rows.push([`Count: ${totals.lineCount || invoice.lines?.length || 0}`, ...emptyRow().slice(1)]);
+  rows.push([`Count: ${totals.lineCount || invoice.lines?.length || 0}`, ...emptyRow(COL_COUNT).slice(1)]);
 
   const summaryLabelCol = COL_COUNT - 3;
   const summaryValueCol = COL_COUNT - 1;
   const summaryRow = (label, value) => {
-    const row = emptyRow();
+    const row = emptyRow(COL_COUNT);
     row[summaryLabelCol] = label;
     row[summaryValueCol] = value;
     return row;
@@ -116,28 +156,31 @@ const buildExcelBuffer = (invoice) => {
     );
   }
 
-  const wordsRow = emptyRow();
+  const wordsRow = emptyRow(COL_COUNT);
   wordsRow[0] = `Amount in Words: ${totals.amountInWords || ""}`;
   wordsRow[summaryLabelCol] = "Bill Amount:";
   wordsRow[summaryValueCol] = formatBillAmount(totals.billAmount);
   rows.push(wordsRow);
-  rows.push(emptyRow());
+  rows.push(emptyRow(COL_COUNT));
 
-  rows.push([`Bank Details: ${bank.bankName || ""}`, ...emptyRow().slice(1)]);
-  if (bank.accountName) rows.push([`A/C Name : ${bank.accountName}`, ...emptyRow().slice(1)]);
-  if (bank.accountNo) rows.push([`A/C No : ${bank.accountNo}`, ...emptyRow().slice(1)]);
-  if (bank.ifsc) rows.push([`IFSC : ${bank.ifsc}`, ...emptyRow().slice(1)]);
-  rows.push(emptyRow());
-  rows.push(dualRow("E.&O. E", `For M/S ${issuer.name}`));
+  rows.push([`Bank Details: ${bank.bankName || ""}`, ...emptyRow(COL_COUNT).slice(1)]);
+  if (bank.accountName) rows.push([`A/C Name : ${bank.accountName}`, ...emptyRow(COL_COUNT).slice(1)]);
+  if (bank.accountNo) rows.push([`A/C No : ${bank.accountNo}`, ...emptyRow(COL_COUNT).slice(1)]);
+  if (bank.ifsc) rows.push([`IFSC : ${bank.ifsc}`, ...emptyRow(COL_COUNT).slice(1)]);
+  rows.push(emptyRow(COL_COUNT));
+  rows.push(dualRow("E.&O. E", `For M/S ${issuer.name}`, COL_COUNT, RIGHT_COL));
   DEFAULT_FOOTER_TERMS.forEach((term, index) => {
-    rows.push([`${index + 1}. ${term}`, ...emptyRow().slice(1)]);
+    rows.push([`${index + 1}. ${term}`, ...emptyRow(COL_COUNT).slice(1)]);
   });
-  rows.push(emptyRow());
-  rows.push([`Note: - ${note}`, ...emptyRow().slice(1)]);
-  rows.push(dualRow(`PREPARED BY: - ${DEFAULT_PREPARED_BY}`, "(Auth. Signatory)"));
+  rows.push(emptyRow(COL_COUNT));
+  rows.push([`Note: - ${note}`, ...emptyRow(COL_COUNT).slice(1)]);
+  rows.push(dualRow(`PREPARED BY: - ${DEFAULT_PREPARED_BY}`, "(Auth. Signatory)", COL_COUNT, RIGHT_COL));
 
   const worksheet = XLSX.utils.aoa_to_sheet(rows);
-  worksheet["!cols"] = [5, 14, 8, 14, 6, 5, 8, 8, 8, 9, 10].map((wch) => ({ wch }));
+  const colWidths = tableLayout.columns.map((col) => ({
+    wch: Math.max(6, Math.round(col.width / 6)),
+  }));
+  worksheet["!cols"] = colWidths;
   worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: COL_COUNT - 1 } }];
 
   const workbook = XLSX.utils.book_new();

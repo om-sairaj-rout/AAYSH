@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import {
   Box,
   MapPin,
@@ -66,7 +66,7 @@ const RateCalculator = () => {
       setCompanyID(user?.companyID || "");
       return;
     }
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         const list = res.companies || res.data?.companies || res.data || [];
         setCompanies(Array.isArray(list) ? list : []);

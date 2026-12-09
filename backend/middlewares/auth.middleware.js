@@ -135,10 +135,33 @@ const checkAnyPermission = (sections, action = "read") => {
     };
 };
 
+/** Allow if the user satisfies any (section, action) pair. */
+const checkAnySectionAccess = (checks = []) => {
+    return (req, res, next) => {
+        if (isUnrestrictedAdmin(req.user)) {
+            return next();
+        }
+
+        const allowed = checks.some(({ section, action = "read" }) =>
+            userCanAccess(req.user, section, action)
+        );
+
+        if (!allowed) {
+            return res.status(403).json({
+                success: false,
+                message: "You do not have access to this resource",
+            });
+        }
+
+        return next();
+    };
+};
+
 module.exports = {
     checkAuth,
     authRoles,
     checkPermission,
     checkAnyPermission,
+    checkAnySectionAccess,
     requireUnrestrictedAdmin,
 };

@@ -1,5 +1,6 @@
 import { apiUrl, getApiBase } from "./apiBase.js";
 
+/** Full company list with registration fields — requires Registration Overview read. */
 export const getCompanies = async () => {
   const res = await fetch(apiUrl(`/api/companies`), {
     method: "GET",
@@ -10,6 +11,39 @@ export const getCompanies = async () => {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || "Failed to fetch companies");
+  }
+  return data;
+};
+
+/** Minimal company list for section pages (wallet, rates, invoices, orders, etc.). */
+export const getCompanySelector = async () => {
+  const res = await fetch(apiUrl(`/api/companies/selector`), {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Failed to fetch companies");
+  }
+  return data;
+};
+
+/** Pickup/order/reverse-pickup company fields without user-management data. */
+export const getCompanyOperationalContext = async (companyID) => {
+  const res = await fetch(
+    apiUrl(`/api/companies/${encodeURIComponent(companyID)}/operational-context`),
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Failed to fetch company context");
   }
   return data;
 };

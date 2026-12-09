@@ -16,7 +16,16 @@ const uploadAndUpdateStatusExcelController = require('../controllers/uploadContr
 
 const upload = require('../middlewares/upload.middleware.js');
 
-const { checkAuth, checkPermission } = require('../middlewares/auth.middleware.js');
+const { checkAuth, checkPermission, checkAnyPermission } = require('../middlewares/auth.middleware.js');
+
+const statusUpdateRead = checkAnyPermission(
+  ["uploadReport", "updateStatus"],
+  "read"
+);
+const statusUpdateWrite = checkAnyPermission(
+  ["uploadReport", "updateStatus"],
+  "write"
+);
 
 uploadRouter.post(
     '/external/upload',
@@ -43,14 +52,14 @@ uploadRouter.delete(
 uploadRouter.get(
   "/status-update/companies",
   checkAuth,
-  checkPermission("uploadReport", "read"),
+  statusUpdateRead,
   getStatusUpdateCompaniesController
 );
 
 uploadRouter.get(
   "/download-company-orders/:companyID",
   checkAuth,
-  checkPermission("uploadReport", "read"),
+  statusUpdateRead,
   downloadCompanyOrdersExcelController
 );
 
@@ -64,7 +73,7 @@ uploadRouter.get(
 uploadRouter.post(
   "/upload-status-excel/:companyID",
   checkAuth,
-  checkPermission("uploadReport", "write"),
+  statusUpdateWrite,
   upload.single("file"),
   uploadAndUpdateStatusExcelController
 );

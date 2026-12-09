@@ -5,6 +5,7 @@ const { validateExcelInvoiceAwbsForCompany } = require("./excelInvoiceAwbValidat
 const { resolveZoneForExcelRow } = require("./billingInvoiceExcelZone");
 const { normalizePincodeCell } = require("./parsePincodeExcel");
 const { getCompanyRateProfile } = require("./resolveCompanyRateSlabs");
+const { isRovEnabledForProfile } = require("./companyRateProfileRov");
 const {
   calculateFinalOrderRate,
   round2,
@@ -62,6 +63,10 @@ const HEADER_ALIASES = {
   "INVOICE VALUE": "invoiceValue",
   "INV VALUE": "invoiceValue",
   "VALUE": "invoiceValue",
+  "INVOICE NO": "rowInvoiceNo",
+  "INVOICE NUMBER": "rowInvoiceNo",
+  "INV NO": "rowInvoiceNo",
+  "ORDER INVOICE NO": "rowInvoiceNo",
   "ROV": "rovSheet",
   "PREPAID/COD": "payment",
   "PREPAID": "payment",
@@ -335,6 +340,7 @@ const buildLineFromRateResult = ({
     odaChg: round2(preservedOda),
     courierName: rowMeta.courierName || "",
     remarks: rowMeta.remarks || "",
+    rowInvoiceNo: rowMeta.rowInvoiceNo || "",
     breakdown,
     slab: rateResult.slab,
     importedFromExcel: true,
@@ -364,7 +370,7 @@ const parseAndCalculateLinesFromMatrix = async ({
 
   const lines = [];
   const errors = [];
-  const rovRequired = Boolean(profile?.rovIncluded);
+  const rovRequired = isRovEnabledForProfile(profile);
 
   for (let i = headerIndex + 1; i < matrix.length; i++) {
     const row = matrix[i] || [];
@@ -487,6 +493,10 @@ const parseAndCalculateLinesFromMatrix = async ({
         : "";
     const remarks =
       columnMap.remarks !== undefined ? String(row[columnMap.remarks] ?? "").trim() : "";
+    const rowInvoiceNo =
+      columnMap.rowInvoiceNo !== undefined
+        ? formatCellText(row[columnMap.rowInvoiceNo])
+        : "";
 
     const rateResult = await calculateFinalOrderRate({
       companyID,
@@ -527,6 +537,7 @@ const parseAndCalculateLinesFromMatrix = async ({
           height,
           courierName,
           remarks,
+          rowInvoiceNo,
         },
         rateResult,
         preservedOda,

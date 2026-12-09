@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Wallet, IndianRupee, Plus, Minus, Download } from "lucide-react";
 import { toast } from "../utils/toast";
-import { hasGlobalDataAccess } from "../utils/permissions";
-import { getCompanies } from "../api/companyAPI";
+import { canAccess, hasGlobalDataAccess } from "../utils/permissions";
+import { getCompanySelector } from "../api/companyAPI";
 import {
   getWalletOverviewAPI,
   getWalletTransactionsAPI,
@@ -106,6 +106,7 @@ const rechargeStatusLabel = (status) => {
 const WalletPage = () => {
   const { user } = useSelector((state) => state.auth);
   const isAdmin = hasGlobalDataAccess(user);
+  const canWrite = canAccess(user, "wallet", "write");
 
   const [companies, setCompanies] = useState([]);
   const [companyID, setCompanyID] = useState("");
@@ -153,7 +154,7 @@ const WalletPage = () => {
       setCompanyID(user?.companyID || "");
       return;
     }
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         const list = res.companies || [];
         setCompanies(list);
@@ -270,6 +271,10 @@ const WalletPage = () => {
   }, [effectiveCompanyID, txPage, rchPage]);
 
   const handleRecharge = async (amountInput) => {
+    if (!canWrite) {
+      toast.error("You do not have permission to recharge the wallet.");
+      return;
+    }
     const check = validateRechargeAmount(amountInput);
     if (!check.ok) {
       toast.validation(check.message);
@@ -353,6 +358,10 @@ const WalletPage = () => {
   };
 
   const handleAdminAdjust = async () => {
+    if (!canWrite) {
+      toast.error("You do not have permission to adjust the wallet.");
+      return;
+    }
     const amount = Number(adminAmount);
     if (!amount || amount <= 0) {
       toast.validation("Enter a valid amount");
@@ -450,14 +459,16 @@ const WalletPage = () => {
             <Download size={16} />
             Download Ledger
           </button>
-          <button
-            type="button"
-            onClick={() => setRechargeModalOpen(true)}
-            disabled={overview?.razorpayConfigured === false}
-            className="px-4 py-2 rounded-xl bg-[#1B2B4B] text-white text-sm font-semibold hover:bg-[#152238] disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Recharge Wallet
-          </button>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setRechargeModalOpen(true)}
+              disabled={overview?.razorpayConfigured === false}
+              className="px-4 py-2 rounded-xl bg-[#1B2B4B] text-white text-sm font-semibold hover:bg-[#152238] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Recharge Wallet
+            </button>
+          )}
         </div>
       </div>
 
@@ -528,7 +539,7 @@ const WalletPage = () => {
             </p>
           )}
 
-          {isAdmin && (
+          {isAdmin && canWrite && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-white rounded-2xl border border-slate-100 p-5 space-y-3 lg:col-span-2 max-w-xl">
                 <h2 className="text-sm font-bold text-[#1B2B4B]">Admin adjustment</h2>
@@ -961,13 +972,15 @@ const WalletPage = () => {
         </>
       )}
 
-      <RechargeWalletModal
-        open={rechargeModalOpen}
-        onClose={() => !rechargeSubmitting && setRechargeModalOpen(false)}
-        onProceed={handleRecharge}
-        disabled={overview?.razorpayConfigured === false}
-        loading={rechargeSubmitting}
-      />
+      {canWrite && (
+        <RechargeWalletModal
+          open={rechargeModalOpen}
+          onClose={() => !rechargeSubmitting && setRechargeModalOpen(false)}
+          onProceed={handleRecharge}
+          disabled={overview?.razorpayConfigured === false}
+          loading={rechargeSubmitting}
+        />
+      )}
 
       {mismatchRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

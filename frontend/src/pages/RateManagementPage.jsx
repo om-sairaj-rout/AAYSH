@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { canAccess } from "../utils/permissions";
 import { toast } from "../utils/toast";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import {
   RATE_ZONES,
   RATE_SERVICES,
@@ -43,6 +43,7 @@ const RateManagementPage = () => {
   const [selectedCompanyID, setSelectedCompanyID] = useState("");
   const [profile, setProfile] = useState({
     rovIncluded: false,
+    rovPercent: 0,
     docChargeBelow3kg: 0,
     docChargeAbove3kg: 0,
     docChargePrime: 0,
@@ -54,7 +55,7 @@ const RateManagementPage = () => {
   const selectedSlab = slabs[selectedIndex] || null;
 
   useEffect(() => {
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         const list = res.companies || res.data || [];
         setCompanies(list);
@@ -190,9 +191,17 @@ const RateManagementPage = () => {
 
   const handleSaveProfile = async () => {
     if (!canWrite || !selectedCompanyID) return;
+    const rovNum = Number(profile.rovPercent);
+    if (!Number.isFinite(rovNum) || rovNum < 0 || rovNum > 100) {
+      toast.validation("ROV (%) must be between 0 and 100");
+      return;
+    }
     try {
       setSavingProfile(true);
-      await updateCompanyRateProfileAPI(selectedCompanyID, profile);
+      await updateCompanyRateProfileAPI(selectedCompanyID, {
+        ...profile,
+        rovPercent: rovNum,
+      });
       setProfileModified(false);
       toast.success("Company charge settings saved");
     } catch (error) {
@@ -221,7 +230,9 @@ const RateManagementPage = () => {
         <div>
           <h1 className="text-2xl font-bold text-[#1B2B4B]">Rate Management</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Configure per-company weight slabs, ROV, DOC, and fuel surcharge.
+            {canWrite
+              ? "Configure per-company weight slabs, ROV, DOC, and fuel surcharge."
+              : "View-only access — rate fields cannot be edited."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -276,19 +287,22 @@ const RateManagementPage = () => {
           <div className="bg-white rounded-2xl border border-slate-100 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
-                ROV
+                ROV (%)
               </label>
-              <select
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
                 disabled={!canWrite}
-                value={profile.rovIncluded ? "included" : "not_included"}
-                onChange={(e) =>
-                  updateProfileField("rovIncluded", e.target.value === "included")
-                }
+                value={profile.rovPercent ?? (profile.rovIncluded ? 0.3 : 0)}
+                onChange={(e) => updateProfileField("rovPercent", e.target.value)}
                 className={inputClass}
-              >
-                <option value="not_included">Not Included</option>
-                <option value="included">Included (0.3% of invoice value)</option>
-              </select>
+                placeholder="0"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">
+                0% = not included. Example: 0.2% on ₹10,000 invoice → ₹20 ROV.
+              </p>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase mb-1">

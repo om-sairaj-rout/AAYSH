@@ -5,6 +5,7 @@ const {
   getCompanyRateProfile,
   DEFAULT_PROFILE,
 } = require("../../utils/resolveCompanyRateSlabs");
+const { parseRovPercentValue } = require("../../utils/companyRateProfileRov");
 
 const getCompanyRateProfileController = async (req, res) => {
   try {
@@ -38,18 +39,34 @@ const updateCompanyRateProfileController = async (req, res) => {
     }
 
     const {
-      rovIncluded = false,
+      rovPercent: rovPercentRaw,
+      rovIncluded,
       docChargeBelow3kg = 0,
       docChargeAbove3kg = 0,
       docChargePrime = 0,
       fuelSurchargePercent = 0,
     } = req.body;
 
+    let rovPercent = 0;
+    if (rovPercentRaw !== undefined && rovPercentRaw !== null && rovPercentRaw !== "") {
+      const parsed = parseRovPercentValue(rovPercentRaw);
+      if (parsed === null) {
+        return res.status(400).json({
+          success: false,
+          message: "ROV (%) must be a number between 0 and 100.",
+        });
+      }
+      rovPercent = parsed;
+    } else if (rovIncluded !== undefined) {
+      rovPercent = Boolean(rovIncluded) ? 0.3 : 0;
+    }
+
     const doc = await CompanyRateProfile.findOneAndUpdate(
       { companyID },
       {
         companyID,
-        rovIncluded: Boolean(rovIncluded),
+        rovPercent,
+        rovIncluded: rovPercent > 0,
         docChargeBelow3kg: Math.max(0, Number(docChargeBelow3kg) || 0),
         docChargeAbove3kg: Math.max(0, Number(docChargeAbove3kg) || 0),
         docChargePrime: Math.max(0, Number(docChargePrime) || 0),
@@ -63,14 +80,7 @@ const updateCompanyRateProfileController = async (req, res) => {
       success: true,
       message: "Company rate profile updated",
       data: {
-        profile: {
-          companyID,
-          rovIncluded: Boolean(doc.rovIncluded),
-          docChargeBelow3kg: Number(doc.docChargeBelow3kg) || 0,
-          docChargeAbove3kg: Number(doc.docChargeAbove3kg) || 0,
-          docChargePrime: Number(doc.docChargePrime) || 0,
-          fuelSurchargePercent: Number(doc.fuelSurchargePercent) || 0,
-        },
+        profile: await getCompanyRateProfile(companyID),
       },
     });
   } catch (error) {

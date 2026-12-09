@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { getOrders, cancelOrder, cancelShipments, getOrderDocumentUrl, uploadOrderDocuments } from '../api/ordersAPI';
 import { useConfirm } from '../components/ConfirmDialog';
-import { getCompanies } from '../api/companyAPI';
+import { getCompanySelector } from '../api/companyAPI';
 import { getDashboardData } from '../api/dashboardAPI';
 import { generateLabelAPI, generateInvoiceAPI, generateManifestAPI } from '../api/labelAPI';
 import { getReversePickupDocumentByOrderId } from '../api/reversePickupAPI';
@@ -776,7 +776,7 @@ const OrdersPage = () => {
   useEffect(() => {
     if (!hasGlobalAccess) return;
 
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         if (res.success && Array.isArray(res.companies)) {
           setCompaniesList(res.companies);

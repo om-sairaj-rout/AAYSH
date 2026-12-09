@@ -2,7 +2,7 @@ import { ChevronsUpDown } from "lucide-react";
 import { useMemo, useState, useEffect } from "react";
 import { useSelector } from "react-redux";
 import { getOrdersByDate } from "../api/ordersAPI";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import { toast } from '../utils/toast';
@@ -83,7 +83,7 @@ const OrderByDateInfo = () => {
 
   useEffect(() => {
     if (!hasGlobalAccess) return;
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         if (res.success && Array.isArray(res.companies)) {
           setCompaniesList(res.companies);

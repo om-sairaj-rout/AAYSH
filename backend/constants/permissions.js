@@ -87,6 +87,21 @@ const COMPANY_SECTION_KEYS = ALL_SECTION_KEYS.filter(
   (key) => !ADMIN_ONLY_GRANULAR_KEYS.includes(key)
 );
 
+/** Sections whose pages load GET /api/companies/selector (keep in sync with frontend getCompanySelector callers). */
+const COMPANY_SELECTOR_READ_SECTIONS = [
+  "wallet",
+  "rateManagement",
+  "invoiceGeneration",
+  "orderUpdateManagement",
+  "allOrders",
+  "orderReport",
+  "productCatalog",
+  "codRemittanceAdmin",
+  "ticketManagement",
+  "reversePickup",
+  "rateCalculator",
+];
+
 const LEGACY_TO_GRANULAR_CHILDREN = {
   dashboard: ["dashboard"],
   upload: ["uploadReport", "excelTemplate"],
@@ -195,6 +210,7 @@ module.exports = {
   ADMIN_ONLY_SECTION_KEYS,
   ADMIN_ONLY_GRANULAR_KEYS,
   COMPANY_SECTION_KEYS,
+  COMPANY_SELECTOR_READ_SECTIONS,
   LEGACY_TO_GRANULAR_CHILDREN,
   GRANULAR_LEGACY_PARENT,
   LEGACY_SECTION_KEYS,

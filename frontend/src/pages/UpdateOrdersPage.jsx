@@ -16,7 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import { getOrdersByCompany, updateOrder, updateOrderWalletFields } from "../api/ordersAPI";
 import { getProducts } from "../api/productsAPI";
 import { canAccess, hasGlobalDataAccess } from "../utils/permissions";
@@ -297,7 +297,7 @@ const UpdateOrdersPage = () => {
       setLoading(true);
   
       try {
-        const data = await getCompanies();
+        const data = await getCompanySelector();
   
         if (!data.success) {
           throw new Error(data.message || "Failed to fetch companies");

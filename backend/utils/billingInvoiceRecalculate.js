@@ -18,6 +18,7 @@ const modeToService = (mode, fallback = "surface") => {
 const createMissingAwbLine = (awbNumber) => ({
   awbNumber,
   missingAwb: true,
+  rowInvoiceNo: "",
   orderId: "",
   destination: "",
   bookingDate: "",

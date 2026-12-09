@@ -14,6 +14,12 @@ const companyRateProfileSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    rovPercent: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 100,
+    },
     docChargeBelow3kg: {
       type: Number,
       default: 0,

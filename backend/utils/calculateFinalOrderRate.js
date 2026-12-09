@@ -8,7 +8,10 @@ const {
 } = require("./resolveCompanyRateSlabs");
 
 const COD_CHARGE = 100;
-const ROV_PERCENT = 0.3;
+const { computeRovCharge, LEGACY_DEFAULT_ROV_PERCENT } = require("./companyRateProfileRov");
+
+/** @deprecated Use per-company `rovPercent` from rate profile; kept for tests referencing legacy default. */
+const ROV_PERCENT = LEGACY_DEFAULT_ROV_PERCENT;
 
 const round2 = (value) => Number(Number(value || 0).toFixed(2));
 
@@ -127,6 +130,7 @@ const calculateFinalOrderRate = async ({
 
   const profileData = resolvedProfile || {
     rovIncluded: false,
+    rovPercent: 0,
     docChargeBelow3kg: 0,
     docChargeAbove3kg: 0,
     docChargePrime: 0,
@@ -139,9 +143,8 @@ const calculateFinalOrderRate = async ({
   const weightSlabRate = round2(slabResult.rate.total);
   const codCharge = isCod ? COD_CHARGE : 0;
   const invoiceAmount = round2(invoiceValue);
-  const rovCharge = profileData.rovIncluded
-    ? round2((invoiceAmount * ROV_PERCENT) / 100)
-    : 0;
+  const rovMeta = computeRovCharge(invoiceAmount, profileData);
+  const rovCharge = rovMeta.rovCharge;
 
   const docCategory = resolveDocChargeCategory(
     normalizedService,
@@ -170,8 +173,8 @@ const calculateFinalOrderRate = async ({
       weightSlabRate,
       codCharge,
       rovCharge,
-      rovIncluded: Boolean(profileData.rovIncluded),
-      rovPercent: profileData.rovIncluded ? ROV_PERCENT : 0,
+      rovIncluded: rovMeta.rovIncluded,
+      rovPercent: rovMeta.rovPercent,
       invoiceValue: invoiceAmount,
       docCharge,
       docCategory,

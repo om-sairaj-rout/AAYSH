@@ -8,6 +8,26 @@ const INELIGIBLE_SHIPPING_STATUSES = ["Cancelled", "RTO", "Returned"];
 
 const roundMoney = (value) => Math.round(Number(value || 0) * 100) / 100;
 
+/** Upsert update: $set fields refresh on every sync; $setOnInsert only on create (statuses, ids). */
+const buildCodSettlementSyncUpdate = ({ order, ship, companyName, codAmount }) => ({
+  $setOnInsert: {
+    orderId: order._id,
+    shippingId: ship._id,
+    companyID: order.companyID,
+    courierSettlementStatus: "courier_pending",
+    clientRemittanceStatus: "pending_remittance",
+  },
+  $set: {
+    externalOrderId: order.externalOrderId || "",
+    awbNumber: String(ship.awbNumber || "").trim(),
+    companyName,
+    courierName: ship.courierName || "",
+    codAmount,
+    shippingStatus: ship.shippingStatus,
+    deliveredAt: ship.deliveredAt || null,
+  },
+});
+
 const syncDeliveredCodSettlements = async ({ companyID } = {}) => {
   const shippingMatch = {
     shippingStatus: "Delivered",
@@ -52,31 +72,12 @@ const syncDeliveredCodSettlements = async ({ companyID } = {}) => {
 
     const companyName = companyNameMap.get(order.companyID) || "";
 
-    const update = {
-      $setOnInsert: {
-        orderId: order._id,
-        shippingId: ship._id,
-        externalOrderId: order.externalOrderId || "",
-        awbNumber: String(ship.awbNumber || "").trim(),
-        companyID: order.companyID,
-        companyName,
-        courierName: ship.courierName || "",
-        codAmount,
-        shippingStatus: ship.shippingStatus,
-        deliveredAt: ship.deliveredAt || null,
-        courierSettlementStatus: "courier_pending",
-        clientRemittanceStatus: "pending_remittance",
-      },
-      $set: {
-        courierName: ship.courierName || "",
-        shippingStatus: ship.shippingStatus,
-        deliveredAt: ship.deliveredAt || null,
-        codAmount,
-        companyName,
-        externalOrderId: order.externalOrderId || "",
-        awbNumber: String(ship.awbNumber || "").trim(),
-      },
-    };
+    const update = buildCodSettlementSyncUpdate({
+      order,
+      ship,
+      companyName,
+      codAmount,
+    });
 
     const result = await CodSettlement.updateOne(
       { orderId: order._id },
@@ -117,6 +118,7 @@ const buildTabFilter = (tab) => {
 
 module.exports = {
   syncDeliveredCodSettlements,
+  buildCodSettlementSyncUpdate,
   buildTabFilter,
   roundMoney,
 };

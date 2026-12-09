@@ -11,7 +11,7 @@ import {
   getReversePickupFailureReasons,
   markReversePickupFailed,
 } from "../api/reversePickupAPI";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import { fetchCourierPartnersAPI } from "../api/courierAPI";
 import { formatDisplayDate } from "../utils/dateTime";
 import ReversePickupRouteCell from "../components/ReversePickupRouteCell";
@@ -73,7 +73,7 @@ const AdminReversePickupPage = () => {
   };
 
   useEffect(() => {
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         if (res.success) setCompaniesList(res.companies || []);
       })

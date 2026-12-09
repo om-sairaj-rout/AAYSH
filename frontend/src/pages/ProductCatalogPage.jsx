@@ -19,7 +19,7 @@ import {
   deleteProduct,
 } from "../api/productsAPI";
 import { createOrder } from "../api/ordersAPI";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import { canAccess, hasGlobalDataAccess } from "../utils/permissions";
 
 const emptyProduct = {
@@ -89,7 +89,7 @@ const ProductCatalogPage = () => {
 
   useEffect(() => {
     if (!hasGlobalAccess) return;
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         if (res.success) setCompaniesList(res.companies || []);
       })

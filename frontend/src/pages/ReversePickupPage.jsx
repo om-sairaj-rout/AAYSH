@@ -19,7 +19,7 @@ import {
   getReversePickupDocumentUrl,
 } from "../api/reversePickupAPI";
 import { getOrderByAwb } from "../api/ordersAPI";
-import { getCompanyDetail } from "../api/companyAPI";
+import { getCompanyOperationalContext } from "../api/companyAPI";
 import { getProducts } from "../api/productsAPI";
 import { canAccess } from "../utils/permissions";
 import { formatDisplayDate, todayISODateOnly } from "../utils/dateTime";
@@ -148,7 +148,7 @@ const ReversePickupPage = () => {
   const loadCompanyDefaults = useCallback(async () => {
     if (!user?.companyID) return;
     try {
-      const res = await getCompanyDetail(user.companyID);
+      const res = await getCompanyOperationalContext(user.companyID);
       const company = res.company;
       if (!company) return;
       setForm((prev) => ({

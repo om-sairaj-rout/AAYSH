@@ -9,7 +9,7 @@ import {
   History,
   Trash2,
 } from "lucide-react";
-import { getCompanies } from "../api/companyAPI";
+import { getCompanySelector } from "../api/companyAPI";
 import {
   previewBillingInvoiceAPI,
   previewBillingInvoiceFromExcelAPI,
@@ -79,7 +79,8 @@ const InvoiceGenerationPage = () => {
   const invoice = method === "awb" ? awbInvoice : excelInvoice;
   const setInvoice = method === "awb" ? setAwbInvoice : setExcelInvoice;
 
-  const rovEnabledForCompany = Boolean(invoice?.profile?.rovIncluded);
+  const rovEnabledForCompany =
+    Number(invoice?.profile?.rovPercent ?? 0) > 0 || Boolean(invoice?.profile?.rovIncluded);
 
   const applyRateRecalculation = async (draftInvoice) => {
     if (!companyID || !draftInvoice?.lines?.length) return;
@@ -125,7 +126,7 @@ const InvoiceGenerationPage = () => {
   }, [historyMonth]);
 
   useEffect(() => {
-    getCompanies()
+    getCompanySelector()
       .then((res) => {
         const list = res.companies || res.data?.companies || res.data || [];
         setCompanies(Array.isArray(list) ? list : []);
@@ -142,6 +143,10 @@ const InvoiceGenerationPage = () => {
     [companies, companyID]
   );
 
+  const billToGstin = String(
+    invoice?.company?.gstin || selectedCompany?.gstin || ""
+  ).trim();
+
   const exportPayload = useMemo(() => {
     if (!companyID) return null;
     if (method === "excel" && excelInvoice?.lines?.length) {
@@ -157,6 +162,10 @@ const InvoiceGenerationPage = () => {
   }, [companyID, method, awbInvoice, excelInvoice, awbText]);
 
   const handlePreview = async () => {
+    if (!canWrite) {
+      toast.error("You do not have permission to generate invoices.");
+      return;
+    }
     if (!companyID) {
       toast.validation("Select a company");
       return;
@@ -192,6 +201,10 @@ const InvoiceGenerationPage = () => {
   };
 
   const handleExcelPreview = async () => {
+    if (!canWrite) {
+      toast.error("You do not have permission to generate invoices.");
+      return;
+    }
     if (!companyID) {
       toast.validation("Select a company");
       return;
@@ -504,11 +517,14 @@ const InvoiceGenerationPage = () => {
       <div>
         <h1 className="text-2xl font-bold text-[#1B2B4B]">Invoice Generation</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Choose how to build the tax invoice: calculate from AWBs and Rate Management, or import
-          line items directly from an Excel sheet.
+          {canWrite
+            ? "Choose how to build the tax invoice: calculate from AWBs and Rate Management, or import line items directly from an Excel sheet."
+            : "You have read-only access. View and download saved invoices below."}
         </p>
       </div>
 
+      {canWrite && (
+      <>
       <div className="flex flex-wrap gap-2 p-1 bg-slate-100 rounded-2xl w-fit">
         <button
           type="button"
@@ -731,6 +747,17 @@ const InvoiceGenerationPage = () => {
                   onChange={(e) => updateCompanyField("address", e.target.value)}
                 />
               </div>
+              {billToGstin ? (
+                <div>
+                  <label className="text-xs text-slate-500">GSTIN</label>
+                  <input
+                    className={`${inputClass} bg-slate-50 cursor-default`}
+                    readOnly
+                    value={billToGstin}
+                    title="From company registration details"
+                  />
+                </div>
+              ) : null}
               <div>
                 <label className="text-xs text-slate-500">State</label>
                 <input
@@ -875,18 +902,19 @@ const InvoiceGenerationPage = () => {
 
           {!rovEnabledForCompany && (
             <p className="text-xs text-slate-500">
-              ROV is disabled for this company in Rate Management — ROV column stays zero unless
-              you enable ROV on the company profile.
+              ROV is 0% for this company in Rate Management — ROV column stays zero until you set
+              ROV (%) on the Rate Management page.
             </p>
           )}
 
           <div className="bg-white rounded-2xl border border-slate-100 overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left">
+            <table className="min-w-full text-[15px] leading-snug">
+              <thead className="bg-slate-50 text-left text-[13px]">
                 <tr>
-                  <th className="px-2 py-2 font-bold">SR.</th>
-                  <th className="px-2 py-2 font-bold">AWB</th>
-                  <th className="px-2 py-2 font-bold">DATE</th>
+                  <th className="px-2 py-2.5 font-bold">SR.</th>
+                  <th className="px-2 py-2.5 font-bold">AWB</th>
+                  <th className="px-2 py-2.5 font-bold">Invoice No.</th>
+                  <th className="px-2 py-2.5 font-bold">DATE</th>
                   <th className="px-2 py-2 font-bold">DES</th>
                   <th className="px-2 py-2 font-bold">MODE</th>
                   <th className="px-2 py-2 font-bold">PCS</th>
@@ -915,6 +943,18 @@ const InvoiceGenerationPage = () => {
                         readOnly={line.missingAwb}
                         onChange={(e) =>
                           setInvoice((prev) => updateInvoiceLine(prev, index, { awbNumber: e.target.value }))
+                        }
+                      />
+                    </td>
+                    <td className="px-2 py-2">
+                      <input
+                        className={cellInput}
+                        value={line.rowInvoiceNo ?? ""}
+                        placeholder="Optional"
+                        onChange={(e) =>
+                          setInvoice((prev) =>
+                            updateInvoiceLine(prev, index, { rowInvoiceNo: e.target.value })
+                          )
                         }
                       />
                     </td>
@@ -1072,6 +1112,8 @@ const InvoiceGenerationPage = () => {
             </div>
           )}
         </div>
+      )}
+      </>
       )}
 
       <div className="bg-white rounded-2xl border border-slate-100 p-5 space-y-4">

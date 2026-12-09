@@ -22,7 +22,7 @@ import {
 import { fetchCourierPartnersAPI } from "../api/courierAPI";
 import { fetchDelhiveryCodPrecheck } from "../api/delhiveryAPI";
 import { completePickupScheduleAPI } from "../api/pickupScheduleAPI";
-import { getCompanyDetail } from "../api/companyAPI";
+import { getCompanyOperationalContext } from "../api/companyAPI";
 import { getProducts } from "../api/productsAPI";
 import { todayISODateOnly } from "../utils/dateTime";
 
@@ -212,27 +212,18 @@ const buildCompanyFromPickupMeta = (pickupSchedule) => {
   };
 };
 
-const buildCompanyFromDetail = (detail) => {
-  if (!detail?.company) return null;
+const buildCompanyFromOperationalContext = (payload) => {
+  if (!payload?.company) return null;
 
-  const company = detail.company;
-  const owner = detail.owner || null;
-  const users = Array.isArray(detail.users) ? detail.users : [];
-
-  const consignorContacts = users.map((companyUser) => ({
-    name: String(
-      companyUser.fullName || companyUser.companyName || company.companyName || ""
-    ).trim(),
-    companyName: String(companyUser.companyName || company.companyName || "").trim(),
-    phone: String(companyUser.mobile_number || "").trim(),
-    role: companyUser.companyRole || "",
-  }));
+  const company = payload.company;
+  const consignorContacts = Array.isArray(payload.consignorContacts)
+    ? payload.consignorContacts
+    : [];
 
   return {
     ...company,
-    owner,
-    consignorName: String(company.companyName || "").trim(),
-    consignorPhone: String(owner?.mobile_number || "").trim(),
+    consignorName: String(payload.consignorName || company.companyName || "").trim(),
+    consignorPhone: String(payload.consignorPhone || "").trim(),
     consignorContacts,
   };
 };
@@ -241,8 +232,8 @@ const fetchCompanyForCompletePickup = async (companyID) => {
   if (!companyID) return null;
 
   try {
-    const detail = await getCompanyDetail(companyID);
-    return buildCompanyFromDetail(detail);
+    const payload = await getCompanyOperationalContext(companyID);
+    return buildCompanyFromOperationalContext(payload);
   } catch {
     return null;
   }
