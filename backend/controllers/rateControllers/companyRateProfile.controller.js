@@ -6,6 +6,7 @@ const {
   DEFAULT_PROFILE,
 } = require("../../utils/resolveCompanyRateSlabs");
 const { parseRovPercentValue } = require("../../utils/companyRateProfileRov");
+const { parseCodChargeValue } = require("../../utils/companyRateProfileCod");
 
 const getCompanyRateProfileController = async (req, res) => {
   try {
@@ -45,6 +46,7 @@ const updateCompanyRateProfileController = async (req, res) => {
       docChargeAbove3kg = 0,
       docChargePrime = 0,
       fuelSurchargePercent = 0,
+      codCharge: codChargeRaw,
     } = req.body;
 
     let rovPercent = 0;
@@ -61,6 +63,19 @@ const updateCompanyRateProfileController = async (req, res) => {
       rovPercent = Boolean(rovIncluded) ? 0.3 : 0;
     }
 
+    const parsedCodCharge = parseCodChargeValue(codChargeRaw);
+    if (parsedCodCharge === null) {
+      return res.status(400).json({
+        success: false,
+        message: "COD Charge (₹) must be a non-negative number.",
+      });
+    }
+
+    const codCharge =
+      parsedCodCharge === undefined
+        ? (await getCompanyRateProfile(companyID)).codCharge
+        : parsedCodCharge;
+
     const doc = await CompanyRateProfile.findOneAndUpdate(
       { companyID },
       {
@@ -71,6 +86,7 @@ const updateCompanyRateProfileController = async (req, res) => {
         docChargeAbove3kg: Math.max(0, Number(docChargeAbove3kg) || 0),
         docChargePrime: Math.max(0, Number(docChargePrime) || 0),
         fuelSurchargePercent: Math.max(0, Number(fuelSurchargePercent) || 0),
+        codCharge,
         updatedBy: req.user.id,
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }

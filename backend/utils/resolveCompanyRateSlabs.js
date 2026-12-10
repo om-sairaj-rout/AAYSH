@@ -4,6 +4,10 @@ const CompanyRateProfile = require("../models/companyRateProfile.model");
 const { normalizeService } = require("./rateCalculator");
 
 const { resolveRovPercent, isRovEnabledForProfile } = require("./companyRateProfileRov");
+const {
+  DEFAULT_COD_CHARGE,
+  resolveCodChargeDisplay,
+} = require("./companyRateProfileCod");
 
 const DEFAULT_PROFILE = {
   rovIncluded: false,
@@ -12,6 +16,7 @@ const DEFAULT_PROFILE = {
   docChargeAbove3kg: 0,
   docChargePrime: 0,
   fuelSurchargePercent: 0,
+  codCharge: DEFAULT_COD_CHARGE,
 };
 
 const normalizeCompanyID = (companyID) =>
@@ -37,6 +42,7 @@ const getCompanyRateProfile = async (companyID) => {
     docChargeAbove3kg: Number(doc.docChargeAbove3kg) || 0,
     docChargePrime: Number(doc.docChargePrime) || 0,
     fuelSurchargePercent: Number(doc.fuelSurchargePercent) || 0,
+    codCharge: resolveCodChargeDisplay(doc),
     isDefault: false,
     updatedAt: doc.updatedAt,
   };

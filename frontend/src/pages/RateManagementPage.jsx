@@ -48,6 +48,7 @@ const RateManagementPage = () => {
     docChargeAbove3kg: 0,
     docChargePrime: 0,
     fuelSurchargePercent: 0,
+    codCharge: 70,
   });
   const [profileModified, setProfileModified] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -196,11 +197,17 @@ const RateManagementPage = () => {
       toast.validation("ROV (%) must be between 0 and 100");
       return;
     }
+    const codNum = Number(profile.codCharge);
+    if (!Number.isFinite(codNum) || codNum < 0) {
+      toast.validation("COD Charge (₹) must be a non-negative number");
+      return;
+    }
     try {
       setSavingProfile(true);
       await updateCompanyRateProfileAPI(selectedCompanyID, {
         ...profile,
         rovPercent: rovNum,
+        codCharge: codNum,
       });
       setProfileModified(false);
       toast.success("Company charge settings saved");
@@ -302,6 +309,24 @@ const RateManagementPage = () => {
               />
               <p className="text-[10px] text-slate-400 mt-1">
                 0% = not included. Example: 0.2% on ₹10,000 invoice → ₹20 ROV.
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+                COD Charge (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                disabled={!canWrite}
+                value={profile.codCharge ?? 70}
+                onChange={(e) => updateProfileField("codCharge", e.target.value)}
+                className={inputClass}
+                placeholder="70"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">
+                Flat COD handling fee per COD shipment. Use 0 for no COD charge.
               </p>
             </div>
             <div>

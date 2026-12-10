@@ -7,8 +7,11 @@ const {
   resolveSlabsForCompany,
 } = require("./resolveCompanyRateSlabs");
 
-const COD_CHARGE = 80;
 const { computeRovCharge, LEGACY_DEFAULT_ROV_PERCENT } = require("./companyRateProfileRov");
+const {
+  DEFAULT_COD_CHARGE,
+  resolveCodChargeForProfile,
+} = require("./companyRateProfileCod");
 
 /** @deprecated Use per-company `rovPercent` from rate profile; kept for tests referencing legacy default. */
 const ROV_PERCENT = LEGACY_DEFAULT_ROV_PERCENT;
@@ -80,7 +83,6 @@ const calculateFinalOrderRate = async ({
   profile,
   skipSlabResolve = false,
   deferFuelSurcharge = false,
-  codChargeAmount = COD_CHARGE,
 }) => {
   const normalizedService = normalizeService(service);
   let resolvedSlabs = slabs;
@@ -142,7 +144,7 @@ const calculateFinalOrderRate = async ({
   const isCod = payment === "COD";
 
   const weightSlabRate = round2(slabResult.rate.total);
-  const codCharge = isCod ? round2(codChargeAmount) : 0;
+  const codCharge = isCod ? resolveCodChargeForProfile(profileData) : 0;
   const invoiceAmount = round2(invoiceValue);
   const rovMeta = computeRovCharge(invoiceAmount, profileData);
   const rovCharge = rovMeta.rovCharge;
@@ -189,7 +191,7 @@ const calculateFinalOrderRate = async ({
 };
 
 module.exports = {
-  COD_CHARGE,
+  DEFAULT_COD_CHARGE,
   ROV_PERCENT,
   calculateFinalOrderRate,
   resolveDocChargeCategory,
