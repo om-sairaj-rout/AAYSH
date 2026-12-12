@@ -77,11 +77,11 @@ const resolveInvoiceTableLayout = (invoice, options = {}) => {
   if (showRowInvoiceNo) {
     headers = ["SR.", "AWB", ROW_INVOICE_NO_HEADER, ...BASE_TABLE_HEADERS.slice(2)];
     align = ["center", "left", "left", ...TABLE_ALIGN_BASE.slice(2)];
-    weightTemplate = WIDTH_WEIGHTS_WITH_INV;
+    weightTemplate = options.widthTemplate || WIDTH_WEIGHTS_WITH_INV;
   } else {
     headers = [...BASE_TABLE_HEADERS];
     align = [...TABLE_ALIGN_BASE];
-    weightTemplate = WIDTH_WEIGHTS_WITHOUT_INV;
+    weightTemplate = options.widthTemplate || WIDTH_WEIGHTS_WITHOUT_INV;
   }
 
   const widths = scaleWidthsToTotal(weightTemplate, targetWidth);
