@@ -18,6 +18,7 @@ const {
 const { attachWeightSnapshotToDebitMeta } = require("./walletOrderWeightLedger");
 const { buildCourierAssignmentOrder } = require("./buildCourierAssignmentOrder");
 const { filterCouriersForPrepaidAssignment } = require("./prepaidCourierPolicy");
+const { resolveAssignmentFailureMessage } = require("./assignmentFailureMessage");
 
 const getServiceabilityPincode = (order) => {
   if (order.isReversePickup && order.pickupPincode) {
@@ -448,7 +449,7 @@ const assignAwbCore = async ({
     message:
       successCount > 0
         ? "AWB assignment completed"
-        : "No orders could be assigned.",
+        : resolveAssignmentFailureMessage(updatedOrders, "No orders could be assigned."),
     data: updatedOrders,
     summary: {
       total: updatedOrders.length,

@@ -17,6 +17,7 @@ const {
 } = require("./resolveOperatorDelhiveryPickupLocation");
 const { resolveConfiguredOperatorCompanyID } = require("./operatorCompany");
 const { assertUserCanAccessOrder } = require("./delhiveryShipmentHelpers");
+const { resolveAssignmentFailureMessage } = require("./assignmentFailureMessage");
 
 const assignDelhiveryCodOrders = async (
   {
@@ -248,15 +249,16 @@ const assignDelhiveryCodOrders = async (
 
   const successCount = updatedOrders.filter((o) => o.awbNumber && !o.error).length;
   const failedCount = updatedOrders.filter((o) => o.error).length;
-  const firstError = updatedOrders.find((o) => o.error)?.error;
 
   return {
     success: successCount > 0,
     message:
       successCount > 0
         ? "Delhivery COD shipment assignment completed"
-        : firstError ||
-          "No COD orders could be manifested with Delhivery.",
+        : resolveAssignmentFailureMessage(
+            updatedOrders,
+            "No COD orders could be manifested with Delhivery."
+          ),
     data: updatedOrders,
     summary: {
       total: updatedOrders.length,

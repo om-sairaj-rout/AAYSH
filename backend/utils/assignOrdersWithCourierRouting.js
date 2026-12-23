@@ -4,6 +4,7 @@ const Courier = require("../models/awb/courier.model");
 const { assignAwbCore } = require("./assignAwbCore");
 const { assignDelhiveryCodOrders } = require("./assignDelhiveryCodOrders");
 const { isDelhiveryCourierName } = require("./courierRoutingHelpers");
+const { resolveAssignmentFailureMessage } = require("./assignmentFailureMessage");
 
 const splitOrdersByCourier = async (
   ordersPayload = [],
@@ -109,7 +110,16 @@ const mergeAssignResults = (trackonResult, delhiveryResult) => {
   if (summary.success > 0 && summary.failed > 0) {
     message = "Partial AWB assignment completed";
   } else if (!success) {
-    message = trackonResult?.message || delhiveryResult?.message || "No orders could be assigned.";
+    const mergedFailures = [
+      ...(trackonResult?.data || []),
+      ...(delhiveryResult?.data || []),
+    ];
+    message = resolveAssignmentFailureMessage(
+      mergedFailures,
+      trackonResult?.message ||
+        delhiveryResult?.message ||
+        "No orders could be assigned."
+    );
   }
 
   return {
@@ -195,4 +205,5 @@ const assignOrdersWithCourierRouting = async (
 module.exports = {
   assignOrdersWithCourierRouting,
   splitOrdersByCourier,
+  mergeAssignResults,
 };

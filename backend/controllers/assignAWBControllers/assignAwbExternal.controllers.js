@@ -3,6 +3,9 @@ const { parseISODateOnly } = require("../../utils/dateTime");
 const {
   assignOrdersWithCourierRouting,
 } = require("../../utils/assignOrdersWithCourierRouting");
+const {
+  resolveAssignmentFailureMessage,
+} = require("../../utils/assignmentFailureMessage");
 
 const mapCoreRowToShipmentResult = (row, shipmentId) => {
   if (row.error) {
@@ -160,7 +163,10 @@ const generateAwbExternal = async (req, res) => {
     if (!successCount) {
       return res.status(400).json({
         success: false,
-        message: "No shipments could be assigned.",
+        message: resolveAssignmentFailureMessage(
+          updatedShipments,
+          "No shipments could be assigned."
+        ),
         data: updatedShipments,
       });
     }
