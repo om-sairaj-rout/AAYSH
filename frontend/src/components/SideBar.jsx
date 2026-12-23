@@ -107,11 +107,11 @@ const SideBar = ({ isOpen, setIsOpen, isCollapsed = false, onToggleCollapsed }) 
           icon: <Wallet size={20} />,
           path: "/wallet",
         },
-        // {
-        //   name: "COD Remittance",
-        //   icon: <IndianRupee size={20} />,
-        //   path: "/cod-remittance",
-        // },
+        {
+          name: "COD Remittance",
+          icon: <IndianRupee size={20} />,
+          path: "/cod-remittance",
+        },
       ],
     },
     {

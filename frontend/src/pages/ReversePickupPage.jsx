@@ -31,6 +31,7 @@ import {
   getReversePickupStatusClass,
   getReversePickupStatusDisplay,
 } from "../utils/reversePickupDisplay";
+import { REVERSE_PICKUP_STATUS_FILTER_OPTIONS } from "../utils/reversePickupStatusFilterOptions";
 
 
 const inputClass =
@@ -110,6 +111,7 @@ const ReversePickupPage = () => {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [requestFromDate, setRequestFromDate] = useState("");
   const [requestToDate, setRequestToDate] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [pagination, setPagination] = useState({ total: 0, total_pages: 1 });
@@ -132,6 +134,7 @@ const ReversePickupPage = () => {
       const res = await getReversePickups({
         page: currentPage,
         perPage,
+        status: statusFilter,
         search: debouncedSearch,
         from: requestFromDate || undefined,
         to: requestToDate || undefined,
@@ -143,7 +146,7 @@ const ReversePickupPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, perPage, debouncedSearch, requestFromDate, requestToDate]);
+  }, [currentPage, perPage, debouncedSearch, requestFromDate, requestToDate, statusFilter]);
 
   const loadCompanyDefaults = useCallback(async () => {
     if (!user?.companyID) return;
@@ -181,7 +184,7 @@ const ReversePickupPage = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearch, perPage, requestFromDate, requestToDate]);
+  }, [debouncedSearch, perPage, requestFromDate, requestToDate, statusFilter]);
 
   useEffect(() => {
     loadRequests();
@@ -794,6 +797,20 @@ const ReversePickupPage = () => {
               className="w-full rounded-xl border border-slate-200 pl-10 pr-4 py-2.5 text-sm"
             />
           </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B4B] w-full sm:w-auto max-w-[14rem]"
+          >
+            {REVERSE_PICKUP_STATUS_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

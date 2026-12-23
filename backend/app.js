@@ -61,6 +61,13 @@ app.post(
   razorpayWalletWebhook
 );
 
+const razorpayxWebhook = require("./controllers/codRemittance/razorpayxWebhook.controllers");
+app.post(
+  "/api/webhooks/razorpayx",
+  express.raw({ type: "application/json" }),
+  razorpayxWebhook.razorpayxWebhook
+);
+
 const jsonDefault = express.json();
 const jsonBillingInvoice = express.json({ limit: "5mb" });
 
@@ -125,6 +132,8 @@ connectToDB()
     startDelhiveryTrackingCron();
     const { startTrackonTrackingCron } = require("./cron/trackonTrackingCron");
     startTrackonTrackingCron();
+    const { startRazorpayxPayoutReconcileJob } = require("./services/codRemittance/reconcileRazorpayxPayouts");
+    startRazorpayxPayoutReconcileJob();
     app.listen(3000, () => {
       console.log("Server is running on port 3000");
     });

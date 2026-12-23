@@ -63,6 +63,17 @@ export const downloadUserCodExport = (params = {}) => {
   );
 };
 
+export const downloadCourierSettlementTemplate = () => {
+  window.open(`${getApiBase()}/api/cod-remittance/admin/courier-settlement/template`, "_blank");
+};
+
+export const downloadCourierSettlementErrorReport = (batchId) => {
+  window.open(
+    `${getApiBase()}/api/cod-remittance/admin/courier-settlement/${encodeURIComponent(batchId)}/error-export`,
+    "_blank"
+  );
+};
+
 export const previewCourierSettlement = async (file) => {
   const form = new FormData();
   form.append("file", file);
@@ -115,6 +126,73 @@ export const recordClientRemittance = async (formData) => {
   return parseJson(res);
 };
 
+export const previewRazorpayxPayout = async (settlementIds) => {
+  const res = await fetch(
+    apiUrl("/api/cod-remittance/admin/client-remittance/razorpayx/preview"),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ settlementIds }),
+    }
+  );
+  return parseJson(res);
+};
+
+export const initiateRazorpayxPayout = async (body) => {
+  const res = await fetch(
+    apiUrl("/api/cod-remittance/admin/client-remittance/razorpayx/pay"),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+  return parseJson(res);
+};
+
+export const refreshRazorpayxPayoutStatus = async (remittanceId) => {
+  const res = await fetch(
+    apiUrl(
+      `/api/cod-remittance/admin/client-remittance/razorpayx/${encodeURIComponent(remittanceId)}/refresh`
+    ),
+    { method: "POST", credentials: "include" }
+  );
+  return parseJson(res);
+};
+
+export const markCourierPaymentReceived = async (formData) => {
+  const res = await fetch(
+    apiUrl("/api/cod-remittance/admin/courier-settlement/manual"),
+    { method: "POST", credentials: "include", body: formData }
+  );
+  return parseJson(res);
+};
+
+export const bulkUpdateCodSettlementStatus = async (body) => {
+  const res = await fetch(
+    apiUrl("/api/cod-remittance/admin/settlements/bulk-status"),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+  return parseJson(res);
+};
+
+export const markManualClientRemittance = async (body) => {
+  const res = await fetch(apiUrl("/api/cod-remittance/admin/settlements/manual-remit"), {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return parseJson(res);
+};
+
 export const getAdminRemittanceHistory = async (params = {}) => {
   const qs = new URLSearchParams(params).toString();
   const res = await fetch(
@@ -148,8 +226,15 @@ export const getUserBankAccount = async () => {
   return parseJson(res);
 };
 
-export const submitUserBankAccount = async (body) => {
-  const res = await fetch(apiUrl("/api/cod-remittance/bank-account"), {
+export const listUserBankAccounts = async () => {
+  const res = await fetch(apiUrl("/api/cod-remittance/bank-accounts"), {
+    ...defaultFetchOptions,
+  });
+  return parseJson(res);
+};
+
+export const createUserBankAccount = async (body) => {
+  const res = await fetch(apiUrl("/api/cod-remittance/bank-accounts"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -158,6 +243,51 @@ export const submitUserBankAccount = async (body) => {
   return parseJson(res);
 };
 
+export const updateUserBankAccount = async (bankAccountId, body) => {
+  const res = await fetch(apiUrl(`/api/cod-remittance/bank-accounts/${bankAccountId}`), {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return parseJson(res);
+};
+
+export const setActiveUserBankAccount = async (bankAccountId) => {
+  const res = await fetch(
+    apiUrl(`/api/cod-remittance/bank-accounts/${bankAccountId}/set-active`),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  return parseJson(res);
+};
+
+export const deactivateUserBankAccount = async (bankAccountId) => {
+  const res = await fetch(
+    apiUrl(`/api/cod-remittance/bank-accounts/${bankAccountId}/deactivate`),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  return parseJson(res);
+};
+
+export const deleteUserBankAccount = async (bankAccountId) => {
+  const res = await fetch(apiUrl(`/api/cod-remittance/bank-accounts/${bankAccountId}`), {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  return parseJson(res);
+};
+
+export const submitUserBankAccount = createUserBankAccount;
+
 export const listAdminBankAccounts = async () => {
   const res = await fetch(apiUrl("/api/cod-remittance/admin/bank-accounts"), {
     ...defaultFetchOptions,
@@ -165,9 +295,9 @@ export const listAdminBankAccounts = async () => {
   return parseJson(res);
 };
 
-export const verifyAdminBankAccount = async (companyID, body) => {
+export const verifyAdminBankAccount = async (bankAccountId, body) => {
   const res = await fetch(
-    apiUrl(`/api/cod-remittance/admin/bank-accounts/${companyID}/verify`),
+    apiUrl(`/api/cod-remittance/admin/bank-accounts/${bankAccountId}/verify`),
     {
       method: "POST",
       credentials: "include",
@@ -175,5 +305,39 @@ export const verifyAdminBankAccount = async (companyID, body) => {
       body: JSON.stringify(body),
     }
   );
+  return parseJson(res);
+};
+
+export const initiateAdminRazorpayXBankValidation = async (bankAccountId, body = {}) => {
+  const res = await fetch(
+    apiUrl(`/api/cod-remittance/admin/bank-accounts/${bankAccountId}/razorpayx/validate`),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
+  );
+  return parseJson(res);
+};
+
+export const refreshAdminRazorpayXBankValidation = async (bankAccountId, { retry = false } = {}) => {
+  const res = await fetch(
+    apiUrl(`/api/cod-remittance/admin/bank-accounts/${bankAccountId}/razorpayx/refresh-validation`),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ retry }),
+    }
+  );
+  return parseJson(res);
+};
+
+export const getAdminRazorpayXBalance = async ({ refresh = false } = {}) => {
+  const qs = refresh ? "?refresh=true" : "";
+  const res = await fetch(apiUrl(`/api/cod-remittance/admin/razorpayx/balance${qs}`), {
+    ...defaultFetchOptions,
+  });
   return parseJson(res);
 };

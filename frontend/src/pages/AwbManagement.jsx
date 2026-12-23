@@ -293,14 +293,35 @@ const AwbManagement = () => {
       formData.append('awbSheet', selectedFile);
 
       const res = await uploadAwbSheetAPI(formData);
-      if (res.success) {
-        toast.success(`Successfully loaded AWB records from sheet.`);
-        setSelectedFile(null);
-        document.getElementById('awbFileInput').value = '';
-        loadCouriers();
+      if (!res.success) {
+        toast.error(res.message || 'AWB upload failed.');
+        return;
+      }
+
+      const message = res.message || (
+        res.summary?.inserted > 0
+          ? `${res.summary.inserted} AWB(s) uploaded.`
+          : 'No new AWBs were uploaded.'
+      );
+
+      if (res.summary?.inserted > 0) {
+        toast.success(message);
+      } else {
+        toast.warning(message);
+      }
+
+      setSelectedFile(null);
+      document.getElementById('awbFileInput').value = '';
+      await loadCouriers();
+      if (
+        awbDrawer &&
+        awbDrawer.courier._id === selectedCourierId &&
+        awbDrawer.category === weightCategory
+      ) {
+        await refreshAwbDrawer();
       }
     } catch (err) {
-      toast.error('Failed processing data parsing for uploaded sheet.');
+      toast.error(err.message || 'Failed processing data parsing for uploaded sheet.');
     } finally {
       setLoading(false);
     }

@@ -16,7 +16,7 @@ const { loadTrackingGroupedByShippingId } = require("../../utils/trackingHistory
 const getOrdersByCompanyController = async (req, res) => {
   try {
     const { companyID } = req.params;
-    const { payment_method, from, to, search, search_type } = req.query;
+    const { payment_method, from, to, search, search_type, shipping_status } = req.query;
 
     if (!companyID || !String(companyID).trim()) {
       return res.status(400).json({
@@ -72,6 +72,22 @@ const getOrdersByCompanyController = async (req, res) => {
       await applyOrderSearchFilter(orderFilter, search, search_type);
     }
 
+    const shippingStatusFilter = String(shipping_status || "").trim();
+    let postLookupMatch = [];
+    if (shippingStatusFilter && shippingStatusFilter !== "ALL") {
+      if (shippingStatusFilter === "Pending") {
+        postLookupMatch = [
+          {
+            $match: {
+              $or: [{ "shipping.shippingStatus": "Pending" }, { shipping: null }],
+            },
+          },
+        ];
+      } else {
+        postLookupMatch = [{ $match: { "shipping.shippingStatus": shippingStatusFilter } }];
+      }
+    }
+
     const basePipeline = [
       { $match: orderFilter },
       {
@@ -88,6 +104,7 @@ const getOrdersByCompanyController = async (req, res) => {
           preserveNullAndEmptyArrays: true,
         },
       },
+      ...postLookupMatch,
       { $sort: { orderDate: -1, _id: -1 } },
     ];
 

@@ -15,7 +15,7 @@ const clientRemittanceSchema = new mongoose.Schema(
     totalPayableAmount: { type: Number, required: true, min: 0 },
     status: {
       type: String,
-      enum: ["processing", "completed", "failed"],
+      enum: ["processing", "completed", "failed", "reversed"],
       default: "processing",
       index: true,
     },
@@ -28,7 +28,15 @@ const clientRemittanceSchema = new mongoose.Schema(
     paymentDate: { type: Date, default: null },
     paymentProofPath: { type: String, default: "" },
     remarks: { type: String, default: "" },
+    companyBankAccountId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CompanyBankAccount",
+      default: null,
+      index: true,
+    },
+    razorpayXFundAccountIdAtPayout: { type: String, default: "", trim: true },
     beneficiarySnapshot: {
+      companyBankAccountId: { type: String, default: "" },
       accountHolderName: { type: String, default: "" },
       bankName: { type: String, default: "" },
       accountNumberMasked: { type: String, default: "" },
@@ -46,8 +54,11 @@ const clientRemittanceSchema = new mongoose.Schema(
       default: null,
     },
     completedAt: { type: Date, default: null },
-    razorpayXPayoutId: { type: String, default: "" },
+    razorpayXPayoutId: { type: String, default: "", index: true },
     razorpayXStatus: { type: String, default: "" },
+    razorpayXPayoutMode: { type: String, default: "" },
+    idempotencyKey: { type: String, default: "", unique: true, sparse: true },
+    failureReason: { type: String, default: "" },
     razorpayXWebhookPayload: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { timestamps: true }

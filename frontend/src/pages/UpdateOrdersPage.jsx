@@ -264,6 +264,7 @@ const UpdateOrdersPage = () => {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
+  const [shippingStatusFilter, setShippingStatusFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const [ordersPerPage, setOrdersPerPage] = useState(20);
   const [pagination, setPagination] = useState({
@@ -383,6 +384,7 @@ const UpdateOrdersPage = () => {
         page: currentPage,
         perPage: ordersPerPage,
         paymentMethod: paymentFilter,
+        shippingStatus: shippingStatusFilter,
         from: fromDate || undefined,
         to: toDate || undefined,
         search: searchParams.search,
@@ -411,6 +413,7 @@ const UpdateOrdersPage = () => {
     currentPage,
     ordersPerPage,
     paymentFilter,
+    shippingStatusFilter,
     fromDate,
     toDate,
     searchQuery,
@@ -802,6 +805,7 @@ const UpdateOrdersPage = () => {
     setFromDate("");
     setToDate("");
     setPaymentFilter("all");
+    setShippingStatusFilter("ALL");
     setCurrentPage(1);
   };
 
@@ -924,7 +928,30 @@ const UpdateOrdersPage = () => {
                 </select>
               </div>
 
-              {(searchQuery || fromDate || toDate || paymentFilter !== "all") && (
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/60 px-3 py-2 rounded-xl">
+                <span>Status:</span>
+                <select
+                  value={shippingStatusFilter}
+                  onChange={(e) => {
+                    setShippingStatusFilter(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="bg-transparent focus:outline-none text-slate-700 font-medium max-w-[11rem]"
+                >
+                  <option value="ALL">All Statuses</option>
+                  {SHIPPING_STATUS_OPTIONS.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(searchQuery ||
+                fromDate ||
+                toDate ||
+                paymentFilter !== "all" ||
+                shippingStatusFilter !== "ALL") && (
                 <button
                   type="button"
                   onClick={clearFilters}

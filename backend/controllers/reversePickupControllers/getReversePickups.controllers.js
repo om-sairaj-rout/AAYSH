@@ -6,6 +6,7 @@ const {
 } = require("../../utils/pagination");
 const { enrichReversePickupRequests } = require("../../utils/reversePickupSync");
 const { buildReversePickupSearchFilter } = require("../../utils/reversePickupSearch");
+const { applyReversePickupListStatusFilter } = require("../../utils/reversePickupStatusFilter");
 const { startOfDayIST, endOfDayIST } = require("../../utils/dateTime");
 
 const LIST_SELECT =
@@ -38,9 +39,7 @@ const getReversePickups = async (req, res) => {
       filter.requestedBy = req.user.id;
     }
 
-    if (status && status !== "ALL") {
-      filter.status = status;
-    }
+    applyReversePickupListStatusFilter(filter, status);
 
     if (from || to) {
       filter.requestDate = {};

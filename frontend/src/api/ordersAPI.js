@@ -197,6 +197,7 @@ export const getOrdersByCompany = async (
     page = 1,
     perPage = 20,
     paymentMethod,
+    shippingStatus,
     from,
     to,
     search,
@@ -211,6 +212,9 @@ export const getOrdersByCompany = async (
 
     if (paymentMethod && paymentMethod !== "all") {
       params.append("payment_method", paymentMethod);
+    }
+    if (shippingStatus && shippingStatus !== "ALL") {
+      params.append("shipping_status", shippingStatus);
     }
     if (from) params.append("from", from);
     if (to) params.append("to", to);

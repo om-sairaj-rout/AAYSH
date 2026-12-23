@@ -7,15 +7,17 @@ const MAX_HISTORY = 30;
 const { availableClaimFilter } = require("./delhiveryAwbAssignment");
 
 const countByStatus = async () => {
-  const [available, booked, total] = await Promise.all([
+  const [available, booked, quarantined, total] = await Promise.all([
     DelhiveryAwb.countDocuments(availableClaimFilter),
     DelhiveryAwb.countDocuments({ status: "booked" }),
+    DelhiveryAwb.countDocuments({ status: "quarantined" }),
     DelhiveryAwb.countDocuments({}),
   ]);
 
   return {
     available,
     booked,
+    quarantined,
     total,
     used_or_assigned: booked,
   };
@@ -61,6 +63,13 @@ const saveWaybillNumbers = async ({
   let duplicates = 0;
 
   for (const doc of docs) {
+    const existing = await DelhiveryAwb.findOne({ awbNumber: doc.awbNumber })
+      .select("status")
+      .lean();
+    if (existing?.status === "quarantined") {
+      duplicates += 1;
+      continue;
+    }
     try {
       await DelhiveryAwb.create(doc);
       saved += 1;

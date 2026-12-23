@@ -15,6 +15,9 @@ const {
   releaseClaimedDelhiveryAwbs,
   markDelhiveryAwbsBooked,
 } = require("./delhiveryAwbAssignment");
+const {
+  releaseOrQuarantineFailedManifestAwbs,
+} = require("./delhiveryAwbPoolRelease");
 const { resolveDelhiveryShippingMode } = require("../../constants/delhiveryShippingMode");
 const {
   assertUserCanAccessOrder,
@@ -288,6 +291,7 @@ const manifestDelhiveryCodOrder = async ({
   let packageInputs = null;
   let claimedAwbs = [];
   let apiPayload = null;
+  let apiResult = null;
 
   try {
     const [seller, company] = await Promise.all([
@@ -363,7 +367,7 @@ const manifestDelhiveryCodOrder = async ({
       );
     }
 
-    const apiResult = await createDelhiveryShipment(apiPayload);
+    apiResult = await createDelhiveryShipment(apiPayload);
     const waybills = claimedAwbs.map((r) => r.awbNumber);
 
     if (apiResult.uncertain) {
@@ -405,7 +409,9 @@ const manifestDelhiveryCodOrder = async ({
           lockOwnerToken,
         });
       }
-      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+      await releaseOrQuarantineFailedManifestAwbs(claimedAwbs, apiResult, {
+        verify,
+      });
       await finalizeManifestWithLock(manifest._id, lockOwnerToken, {
         ...buildTerminalFailureManifestPatch(
           apiResult.message ||
@@ -420,7 +426,7 @@ const manifestDelhiveryCodOrder = async ({
     }
 
     if (apiResult.api_error) {
-      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+      await releaseOrQuarantineFailedManifestAwbs(claimedAwbs, apiResult);
       const userError = formatDelhiveryUserError(
         { lastError: apiResult.message, delhiveryResponse: apiResult.raw },
         apiResult.message
@@ -459,7 +465,9 @@ const manifestDelhiveryCodOrder = async ({
         });
       }
 
-      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+      await releaseOrQuarantineFailedManifestAwbs(claimedAwbs, apiResult, {
+        verify,
+      });
       const unclearMessage =
         packageConfirm.reason === "NO_PACKAGE_RESULTS"
           ? "Delhivery did not confirm shipment creation."
@@ -510,7 +518,7 @@ const manifestDelhiveryCodOrder = async ({
           // fall through
         }
       }
-      await releaseClaimedDelhiveryAwbs(claimedAwbs.map((r) => r.awbId));
+      await releaseOrQuarantineFailedManifestAwbs(claimedAwbs, apiResult);
     }
 
     if (lockOwnerToken && manifest?._id) {

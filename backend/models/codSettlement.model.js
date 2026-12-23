@@ -13,6 +13,7 @@ const CLIENT_REMITTANCE_STATUSES = [
   "processing",
   "remitted",
   "failed",
+  "reversed",
 ];
 
 const codSettlementSchema = new mongoose.Schema(

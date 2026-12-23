@@ -60,8 +60,23 @@ const ADMIN_REASON_OPTIONS = [
   { value: "oda_correction", label: "ODA charge correction" },
   { value: "refund_adjustment", label: "Refund adjustment" },
   { value: "penalty_charge", label: "Penalty or additional charge" },
+  { value: "rto", label: "RTO charge" },
   { value: "other", label: "Other" },
 ];
+
+const transactionHasViewableMismatch = (row) => {
+  if (!row) return false;
+  const wm = row.weightMismatch;
+  const weightChanged =
+    wm &&
+    ((wm.chargeableWeightDiffKg != null && Math.abs(wm.chargeableWeightDiffKg) > 0.0001) ||
+      (wm.chargeDiffInr != null && Math.abs(wm.chargeDiffInr) > 0.009) ||
+      (wm.additionalDebitInr != null && wm.additionalDebitInr > 0));
+  const fieldChanges = (row.fieldChanges || []).filter(
+    (change) => change && change.changed !== false && (change.label || change.field)
+  );
+  return Boolean(weightChanged || fieldChanges.length > 0);
+};
 
 const formatRechargeDateParts = (value) => {
   if (!value) return { time: "—", date: "—" };
@@ -822,9 +837,7 @@ const WalletPage = () => {
                                     .join(" · ")}
                                 </p>
                               )}
-                            {(row.weightMismatch ||
-                              (Array.isArray(row.fieldChanges) &&
-                                row.fieldChanges.length > 0)) && (
+                            {!loading && transactionHasViewableMismatch(row) ? (
                               <button
                                 type="button"
                                 onClick={() => setMismatchRow(row)}
@@ -832,7 +845,7 @@ const WalletPage = () => {
                               >
                                 View Mismatch Details
                               </button>
-                            )}
+                            ) : null}
                           </td>
                           <td className="px-4 py-3 text-right text-emerald-600 font-semibold text-xs">
                             {row.type === "credit" ? `+${formatMoney(row.amount)}` : "—"}

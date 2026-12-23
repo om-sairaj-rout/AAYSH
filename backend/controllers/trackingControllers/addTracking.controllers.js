@@ -109,6 +109,24 @@ const addTracking = async (req, res) => {
     const statusChanged = previousStatus !== status;
     await shipping.save();
 
+    if (statusChanged && status === "RTO") {
+      const { applyRtoWalletChargeOnStatusTransition } = require("../../utils/walletRtoCharge");
+      const order = await Order.findById(shipping.orderId);
+      if (order) {
+        try {
+          await applyRtoWalletChargeOnStatusTransition({
+            shipping,
+            order,
+            previousStatus,
+            newStatus: status,
+            createdBy: req.user?.id || null,
+          });
+        } catch (err) {
+          console.error("[Wallet RTO charge]", err.message);
+        }
+      }
+    }
+
     if (statusChanged && status === "Shipped") {
       const {
         enqueueDelhiveryPickupAfterShipped,

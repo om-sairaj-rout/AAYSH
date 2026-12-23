@@ -5,16 +5,42 @@ const { generateCourierBatchRef } = require("../../services/codRemittance/codRem
 const { logCodRemittanceAudit } = require("../../services/codRemittance/codRemittanceAudit");
 const { syncDeliveredCodSettlements, roundMoney } = require("../../services/codRemittance/syncCodSettlements");
 const { assertAdminCodAccess } = require("./helpers");
+const {
+  buildCodRemittanceCourierTemplateBuffer,
+  buildCourierSettlementErrorReportBuffer,
+} = require("../../services/codRemittance/codRemittanceCourierTemplate");
 
 const AMOUNT_TOLERANCE = 0.02;
+
+const CLIENT_BLOCKED = new Set(["processing", "remitted", "reversed"]);
 
 const matchExcelRows = async (parsedRows) => {
   const awbSeen = new Map();
   const items = [];
-  const stats = { matched: 0, unmatched: 0, duplicate: 0, amount_mismatch: 0 };
+  const stats = {
+    matched: 0,
+    unmatched: 0,
+    duplicate: 0,
+    amount_mismatch: 0,
+    already_confirmed: 0,
+    client_payout_locked: 0,
+    ineligible: 0,
+    total_rows: parsedRows.length,
+  };
   let totalMatchedAmount = 0;
 
   for (const row of parsedRows) {
+    if (row.awbParseError) {
+      items.push({
+        awbNumber: row.externalOrderId ? `Row ${row.rowNumber}` : "—",
+        codAmount: row.codAmount,
+        matchType: "unmatched",
+        message: row.awbParseError,
+      });
+      stats.unmatched += 1;
+      continue;
+    }
+
     const awbKey = row.awbNumber.toUpperCase();
     if (awbSeen.has(awbKey)) {
       items.push({
@@ -34,7 +60,7 @@ const matchExcelRows = async (parsedRows) => {
         awbNumber: row.awbNumber,
         codAmount: 0,
         matchType: "unmatched",
-        message: "Invalid COD amount in file",
+        message: "Invalid or missing COD amount in file",
       });
       stats.unmatched += 1;
       continue;
@@ -55,15 +81,42 @@ const matchExcelRows = async (parsedRows) => {
       continue;
     }
 
+    if (String(settlement.shippingStatus || "") !== "Delivered") {
+      items.push({
+        awbNumber: row.awbNumber,
+        codAmount: row.codAmount,
+        matchType: "ineligible",
+        codSettlementId: settlement._id,
+        message: `Shipment status is ${settlement.shippingStatus || "unknown"}, not Delivered`,
+      });
+      stats.ineligible += 1;
+      continue;
+    }
+
+    if (
+      CLIENT_BLOCKED.has(settlement.clientRemittanceStatus) ||
+      settlement.lockedForPayout
+    ) {
+      items.push({
+        awbNumber: row.awbNumber,
+        codAmount: row.codAmount,
+        matchType: "client_payout_locked",
+        codSettlementId: settlement._id,
+        message: "Client payout already initiated or completed — not overwritten",
+      });
+      stats.client_payout_locked += 1;
+      continue;
+    }
+
     if (settlement.courierSettlementStatus === "verified") {
       items.push({
         awbNumber: row.awbNumber,
         codAmount: row.codAmount,
-        matchType: "duplicate",
+        matchType: "already_confirmed",
         codSettlementId: settlement._id,
-        message: "Courier settlement already verified for this AWB",
+        message: "Courier payment already confirmed for this AWB",
       });
-      stats.duplicate += 1;
+      stats.already_confirmed += 1;
       continue;
     }
 
@@ -83,6 +136,7 @@ const matchExcelRows = async (parsedRows) => {
     items.push({
       awbNumber: row.awbNumber,
       codAmount: row.codAmount,
+      externalOrderId: row.externalOrderId || settlement.externalOrderId,
       matchType: "matched",
       codSettlementId: settlement._id,
       message: "Matched",
@@ -105,12 +159,18 @@ const previewCourierSettlementUpload = async (req, res) => {
 
     await syncDeliveredCodSettlements();
 
-    const { rows, error } = parseDelhiveryCodExcelBuffer(req.file.buffer);
+    const { rows, error, skippedSamples } = parseDelhiveryCodExcelBuffer(req.file.buffer);
     if (error) {
       return res.status(400).json({ success: false, message: error });
     }
     if (!rows.length) {
-      return res.status(400).json({ success: false, message: "No data rows found" });
+      return res.status(400).json({
+        success: false,
+        message:
+          skippedSamples > 0
+            ? "No uploadable rows found (sample rows were skipped). Remove sample data and add real AWBs."
+            : "No data rows found",
+      });
     }
 
     const batchRef = await generateCourierBatchRef();
@@ -261,6 +321,50 @@ const verifyCourierSettlementBank = async (req, res) => {
   }
 };
 
+const downloadCourierSettlementTemplate = async (req, res) => {
+  try {
+    if (!assertAdminCodAccess(req.user, "read")) {
+      return res.status(403).json({ success: false, message: "Forbidden" });
+    }
+    const buffer = buildCodRemittanceCourierTemplateBuffer();
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="COD_Remittance_Template.xlsx"'
+    );
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    return res.send(buffer);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const downloadCourierSettlementErrorReport = async (req, res) => {
+  try {
+    if (!assertAdminCodAccess(req.user, "read")) {
+      return res.status(403).json({ success: false, message: "Forbidden" });
+    }
+    const batch = await CourierRemittance.findById(req.params.batchId).lean();
+    if (!batch) {
+      return res.status(404).json({ success: false, message: "Batch not found" });
+    }
+    const buffer = buildCourierSettlementErrorReportBuffer(batch.items || []);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="COD_Settlement_Errors_${batch.batchRef || "batch"}.xlsx"`
+    );
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    return res.send(buffer);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 const getCourierSettlementBatch = async (req, res) => {
   try {
     if (!assertAdminCodAccess(req.user, "read")) {
@@ -280,5 +384,7 @@ module.exports = {
   previewCourierSettlementUpload,
   confirmCourierSettlementBatch,
   verifyCourierSettlementBank,
+  downloadCourierSettlementTemplate,
+  downloadCourierSettlementErrorReport,
   getCourierSettlementBatch,
 };

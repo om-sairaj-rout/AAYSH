@@ -16,9 +16,18 @@ const DelhiveryAwbSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["available", "booked"],
+      enum: ["available", "booked", "quarantined"],
       default: "available",
       index: true,
+    },
+    quarantineReason: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    quarantinedAt: {
+      type: Date,
+      default: null,
     },
     source: {
       type: String,

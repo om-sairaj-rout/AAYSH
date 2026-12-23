@@ -101,16 +101,23 @@ const buildTabFilter = (tab) => {
         lockedForPayout: false,
       };
     case "processing":
-      return { clientRemittanceStatus: "processing" };
+      return {
+        $or: [
+          { clientRemittanceStatus: "processing" },
+          { lockedForPayout: true, clientRemittanceStatus: { $ne: "remitted" } },
+        ],
+      };
     case "remitted":
       return { clientRemittanceStatus: "remitted" };
     case "failed_disputed":
       return {
         $or: [
           { courierSettlementStatus: { $in: ["failed", "disputed"] } },
-          { clientRemittanceStatus: "failed" },
+          { clientRemittanceStatus: { $in: ["failed", "reversed"] } },
         ],
       };
+    case "reversed":
+      return { clientRemittanceStatus: "reversed" };
     default:
       return {};
   }

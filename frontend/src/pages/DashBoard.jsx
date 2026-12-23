@@ -21,6 +21,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { toast } from '../utils/toast';
+import { canAccess } from '../utils/permissions';
+import RazorpayXBalanceCard from '../components/codRemittance/RazorpayXBalanceCard';
 
 const NAVY = '#1B2B4B';
 const NAVY_LIGHT = '#E8ECF4';
@@ -423,6 +425,7 @@ const Dashboard = () => {
   const totalOrders = stats.totalOrders || 0;
   const deliveredOrders = stats.deliveredOrders || 0;
   const deliveryPercent = percentOfTotal(deliveredOrders, totalOrders);
+  const showRazorpayXBalance = canAccess(user, 'codRemittanceAdmin', 'read');
 
   const indexOfLastCity = currentPage * citiesPerPage;
   const indexOfFirstCity = indexOfLastCity - citiesPerPage;
@@ -1160,6 +1163,8 @@ const Dashboard = () => {
 
           {/* Right column */}
           <div className="xl:col-span-4 space-y-5">
+            {showRazorpayXBalance && <RazorpayXBalanceCard />}
+
             {dashboardData.wallet?.walletEnabled && (
               <div className="bg-white rounded-[22px] shadow-[0_8px_30px_rgba(27,43,75,0.06)] border border-white overflow-hidden">
                 <div className="flex items-center justify-between px-5 py-3 bg-[#E8F6EF]">

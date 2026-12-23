@@ -7,6 +7,8 @@ const CompanyBankAccount = require("../../models/companyBankAccount.model");
 const { generateClientRemittanceId } = require("../../services/codRemittance/codRemittanceIds");
 const { logCodRemittanceAudit } = require("../../services/codRemittance/codRemittanceAudit");
 const { maskAccountNumber } = require("../../services/codRemittance/bankAccountMask");
+const { loadActivePayoutBank } = require("../../services/codRemittance/companyBankAccounts");
+const { isBankEligibleForCodPayout } = require("../../services/codRemittance/bankAccountPayoutEligibility");
 const { settlementsToWorkbook } = require("../../services/codRemittance/exportCodRemittanceExcel");
 const PDFDocument = require("pdfkit");
 const { assertAdminCodAccess } = require("./helpers");
@@ -57,14 +59,11 @@ const previewClientRemittance = async (req, res) => {
     }
 
     const companyID = companyIDs[0];
-    const bank = await CompanyBankAccount.findOne({
-      companyID,
-      verificationStatus: "verified",
-    }).lean();
-    if (!bank) {
+    const bank = await loadActivePayoutBank(companyID).lean();
+    if (!bank || !isBankEligibleForCodPayout(bank)) {
       return res.status(400).json({
         success: false,
-        message: "Verified bank details not found for this company",
+        message: "Active verified bank account not found for this company",
       });
     }
 
@@ -88,13 +87,17 @@ const previewClientRemittance = async (req, res) => {
           accountType: bank.accountType,
           verificationStatus: bank.verificationStatus,
         },
-        razorpayXReady: false,
+        razorpayXReady:
+          require("../../config/razorpayXConfig").isRazorpayXEnabled() &&
+          require("../../config/razorpayXConfig").isRazorpayXConfigured(),
       },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+const { isRazorpayXEnabled } = require("../../config/razorpayXConfig");
 
 const recordClientRemittancePayment = async (req, res) => {
   const session = await mongoose.startSession();
@@ -103,6 +106,14 @@ const recordClientRemittancePayment = async (req, res) => {
     if (!assertAdminCodAccess(req.user, "write")) {
       await session.abortTransaction();
       return res.status(403).json({ success: false, message: "Forbidden" });
+    }
+    if (isRazorpayXEnabled()) {
+      await session.abortTransaction();
+      return res.status(400).json({
+        success: false,
+        message:
+          "Manual client payout recording is disabled while RazorpayX payouts are enabled. Use Pay / Bulk Pay.",
+      });
     }
 
     const { settlementIds, paymentMethod, utrNumber, paymentDate, remarks } = req.body;
@@ -145,13 +156,10 @@ const recordClientRemittancePayment = async (req, res) => {
     }
 
     const companyID = companyIDs[0];
-    const bank = await CompanyBankAccount.findOne({
-      companyID,
-      verificationStatus: "verified",
-    }).session(session);
-    if (!bank) {
+    const bank = await loadActivePayoutBank(companyID).session(session);
+    if (!bank || !isBankEligibleForCodPayout(bank)) {
       await session.abortTransaction();
-      return res.status(400).json({ success: false, message: "Verified bank details required" });
+      return res.status(400).json({ success: false, message: "Active verified bank details required" });
     }
 
     const lockResult = await CodSettlement.updateMany(
@@ -202,7 +210,9 @@ const recordClientRemittancePayment = async (req, res) => {
           paymentDate: paidAt,
           paymentProofPath,
           remarks: String(remarks || "").trim(),
+          companyBankAccountId: bank._id,
           beneficiarySnapshot: {
+            companyBankAccountId: String(bank._id),
             accountHolderName: bank.accountHolderName,
             bankName: bank.bankName,
             accountNumberMasked: maskAccountNumber(bank.accountNumber),

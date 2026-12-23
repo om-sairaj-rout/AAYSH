@@ -22,6 +22,7 @@ import {
   getReversePickupStatusClass,
   getReversePickupStatusDisplay,
 } from "../utils/reversePickupDisplay";
+import { REVERSE_PICKUP_STATUS_FILTER_OPTIONS } from "../utils/reversePickupStatusFilterOptions";
 
 const AdminReversePickupPage = () => {
   const { user } = useSelector((state) => state.auth);
@@ -305,13 +306,13 @@ const AdminReversePickupPage = () => {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B4B]"
+          className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B4B] max-w-[14rem]"
         >
-          <option value="ALL">All</option>
-          <option value="pending">Pending</option>
-          <option value="awb_assigned">AWB Assigned</option>
-          <option value="failed">Failed</option>
-          <option value="rejected">Rejected</option>
+          {REVERSE_PICKUP_STATUS_FILTER_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
         </select>
         <select
           value={companyFilter}

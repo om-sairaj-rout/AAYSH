@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { IndianRupee, Download, Building2 } from "lucide-react";
+import { IndianRupee, Download } from "lucide-react";
 import { toast } from "../utils/toast";
 import { canAccess } from "../utils/permissions";
 import { useSelector } from "react-redux";
@@ -9,11 +9,10 @@ import {
   getUserCodSummary,
   getUserCodSettlements,
   downloadUserCodExport,
-  getUserBankAccount,
-  submitUserBankAccount,
-  getUserRemittanceHistory,
-  downloadRemittanceStatement,
 } from "../api/codRemittanceAPI";
+import CompanyBankAccountsSection from "../components/codRemittance/CompanyBankAccountsSection";
+import CodRemittanceStatusBadge from "../components/codRemittance/CodRemittanceStatusBadge";
+import ShippingStatusBadge from "../components/ShippingStatusBadge";
 
 const formatMoney = (v) =>
   `₹${Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -47,15 +46,6 @@ const UserCodRemittancePage = () => {
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState(defaultRange);
-  const [bank, setBank] = useState(null);
-  const [bankForm, setBankForm] = useState({
-    accountHolderName: "",
-    bankName: "",
-    accountNumber: "",
-    ifscCode: "",
-    accountType: "current",
-  });
-  const [history, setHistory] = useState([]);
 
   const loadSummary = async () => {
     const res = await getUserCodSummary();
@@ -82,47 +72,13 @@ const UserCodRemittancePage = () => {
     }
   }, [tab, search, dateRange, pagination.page]);
 
-  const loadBank = async () => {
-    const res = await getUserBankAccount();
-    setBank(res.bank);
-    if (res.bank) {
-      setBankForm((f) => ({
-        ...f,
-        accountHolderName: res.bank.accountHolderName || "",
-        bankName: res.bank.bankName || "",
-        accountType: res.bank.accountType || "current",
-        ifscCode: res.bank.ifscCode || "",
-        accountNumber: "",
-      }));
-    }
-  };
-
-  const loadHistory = async () => {
-    const res = await getUserRemittanceHistory({ per_page: 10 });
-    setHistory(res.data || []);
-  };
-
   useEffect(() => {
     loadSummary();
-    loadBank();
-    loadHistory();
   }, []);
 
   useEffect(() => {
     loadRows();
   }, [loadRows]);
-
-  const handleBankSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await submitUserBankAccount(bankForm);
-      setBank(res.bank);
-      toast.success("Bank details submitted for verification");
-      setBankForm((f) => ({ ...f, accountNumber: "" }));
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
 
   const cards = [
     { label: "Total COD Collected", value: summary?.totalCodCollected },
@@ -154,79 +110,7 @@ const UserCodRemittancePage = () => {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Building2 size={18} className="text-[#1B2B4B]" />
-          <h2 className="text-sm font-bold text-[#1B2B4B]">Company Bank Details</h2>
-          {bank?.verificationStatus && (
-            <span className="ml-auto text-xs font-bold uppercase px-2 py-1 rounded-full bg-slate-100 text-slate-600">
-              {bank.verificationStatus}
-            </span>
-          )}
-        </div>
-        {bank && (
-          <div className="mb-4 text-sm text-slate-600 grid sm:grid-cols-2 gap-2">
-            <p>Account: {bank.accountHolderName}</p>
-            <p>Bank: {bank.bankName}</p>
-            <p>Account No: {bank.accountNumberMasked}</p>
-            <p>IFSC: {bank.ifscCode}</p>
-          </div>
-        )}
-        {canEditBank && (
-          <form onSubmit={handleBankSubmit} className="grid sm:grid-cols-2 gap-3">
-            <input
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              placeholder="Account holder name"
-              value={bankForm.accountHolderName}
-              onChange={(e) =>
-                setBankForm({ ...bankForm, accountHolderName: e.target.value })
-              }
-              required
-            />
-            <input
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              placeholder="Bank name"
-              value={bankForm.bankName}
-              onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })}
-              required
-            />
-            <input
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              placeholder="Account number"
-              value={bankForm.accountNumber}
-              onChange={(e) =>
-                setBankForm({ ...bankForm, accountNumber: e.target.value })
-              }
-              required
-            />
-            <input
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm uppercase"
-              placeholder="IFSC"
-              value={bankForm.ifscCode}
-              onChange={(e) =>
-                setBankForm({ ...bankForm, ifscCode: e.target.value.toUpperCase() })
-              }
-              required
-            />
-            <select
-              className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              value={bankForm.accountType}
-              onChange={(e) =>
-                setBankForm({ ...bankForm, accountType: e.target.value })
-              }
-            >
-              <option value="current">Current</option>
-              <option value="savings">Savings</option>
-            </select>
-            <button
-              type="submit"
-              className="rounded-xl bg-[#1B2B4B] text-white text-sm font-bold py-2"
-            >
-              Save bank details
-            </button>
-          </form>
-        )}
-      </div>
+      <CompanyBankAccountsSection canEdit={canEditBank} />
 
       <div className="flex flex-wrap gap-2">
         {STATUS_TABS.map((t) => (
@@ -280,8 +164,9 @@ const UserCodRemittancePage = () => {
               <th className="p-3">Order ID</th>
               <th className="p-3">AWB</th>
               <th className="p-3">COD Amount</th>
+              <th className="p-3">Shipment Status</th>
               <th className="p-3">Delivery Date</th>
-              <th className="p-3">Remittance Status</th>
+              <th className="p-3">COD Remittance Status</th>
               <th className="p-3">Remittance ID</th>
               <th className="p-3">Remittance Date</th>
               <th className="p-3">UTR</th>
@@ -290,13 +175,13 @@ const UserCodRemittancePage = () => {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-400">
+                <td colSpan={9} className="p-8 text-center text-slate-400">
                   Loading…
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-slate-400">
+                <td colSpan={9} className="p-8 text-center text-slate-400">
                   No COD remittance records found.
                 </td>
               </tr>
@@ -306,8 +191,13 @@ const UserCodRemittancePage = () => {
                   <td className="p-3">{r.externalOrderId}</td>
                   <td className="p-3">{r.awbNumber}</td>
                   <td className="p-3">{formatMoney(r.codAmount)}</td>
+                  <td className="p-3">
+                    <ShippingStatusBadge status={r.shippingStatus} />
+                  </td>
                   <td className="p-3">{formatDisplayDate(r.deliveredAt)}</td>
-                  <td className="p-3">{r.clientRemittanceStatus}</td>
+                  <td className="p-3">
+                    <CodRemittanceStatusBadge status={r.codRemittanceStatus || r.clientRemittanceStatus} />
+                  </td>
                   <td className="p-3">{r.remittanceId || "—"}</td>
                   <td className="p-3">{formatDisplayDate(r.remittedAt)}</td>
                   <td className="p-3">{r.utrNumber || "—"}</td>
@@ -341,40 +231,6 @@ const UserCodRemittancePage = () => {
           </button>
         </div>
       )}
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-bold text-[#1B2B4B] mb-3">Remittance statements</h2>
-        {history.length === 0 ? (
-          <p className="text-sm text-slate-400">No completed remittances yet.</p>
-        ) : (
-          <ul className="space-y-2 text-sm">
-            {history.map((h) => (
-              <li
-                key={h._id}
-                className="flex flex-wrap items-center gap-3 border-b border-slate-100 pb-2"
-              >
-                <span className="font-semibold text-[#1B2B4B]">{h.remittanceId}</span>
-                <span>{formatMoney(h.totalPayableAmount)}</span>
-                <span className="text-slate-500">{formatDisplayDate(h.completedAt)}</span>
-                <button
-                  type="button"
-                  className="text-xs font-bold text-[#1B2B4B] underline"
-                  onClick={() => downloadRemittanceStatement(h.remittanceId, "xlsx", false)}
-                >
-                  Excel
-                </button>
-                <button
-                  type="button"
-                  className="text-xs font-bold text-[#1B2B4B] underline"
-                  onClick={() => downloadRemittanceStatement(h.remittanceId, "pdf", false)}
-                >
-                  PDF
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 };

@@ -327,6 +327,21 @@ console.log(typeof row["Tracking Date & Time"]);
 
       await order.save();
 
+      if (status === "RTO" && previousStatus !== "RTO") {
+        const { applyRtoWalletChargeOnStatusTransition } = require("../../utils/walletRtoCharge");
+        try {
+          await applyRtoWalletChargeOnStatusTransition({
+            shipping,
+            order,
+            previousStatus,
+            newStatus: status,
+            createdBy: req.user?.id || null,
+          });
+        } catch (err) {
+          console.error("[Wallet RTO charge]", err.message);
+        }
+      }
+
       // ==========================
       // Prevent duplicate tracking
       // ==========================

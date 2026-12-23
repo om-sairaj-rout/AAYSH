@@ -16,6 +16,7 @@ const ADMIN_ADJUSTMENT_REASONS = {
   oda_correction: "ODA charge correction",
   refund_adjustment: "Refund adjustment",
   penalty_charge: "Penalty or additional charge",
+  rto: "RTO charge",
   other: "Other",
 };
 
@@ -503,6 +504,32 @@ const adminAdjustWallet = async ({
   };
 
   const isCredit = direction === "credit";
+  const meta = {
+    adminReason: reasonLabel,
+    adminReasonKey: key || "legacy",
+    adminCustomReason: key === "other" ? reasonLabel : "",
+    displayDescription: reasonLabel,
+    ...optionalDetails,
+    shipmentDetails: optionalDetails,
+  };
+
+  if (key === "rto" && !isCredit) {
+    const { applyAdminRtoWalletDebit } = require("./walletRtoCharge");
+    return applyAdminRtoWalletDebit({
+      companyID,
+      amount: value,
+      awbNumber: optionalDetails.awbNumber,
+      createdBy,
+      meta: {
+        adminReason: reasonLabel,
+        adminCustomReason: "",
+        displayDescription: reasonLabel,
+        shipmentDetails: optionalDetails,
+        ...optionalDetails,
+      },
+    });
+  }
+
   return applyWalletMutation({
     companyID,
     type: isCredit ? "credit" : "debit",
@@ -510,14 +537,7 @@ const adminAdjustWallet = async ({
     category: isCredit ? "admin_credit" : "admin_debit",
     description: reasonLabel,
     createdBy,
-    meta: {
-      adminReason: reasonLabel,
-      adminReasonKey: key || "legacy",
-      adminCustomReason: key === "other" ? reasonLabel : "",
-      displayDescription: reasonLabel,
-      ...optionalDetails,
-      shipmentDetails: optionalDetails,
-    },
+    meta,
   });
 };
 
@@ -615,7 +635,9 @@ const enrichTransactionRows = async (rows, companyName = "") => {
     const orderId =
       row.referenceType === "order" || row.referenceType === "order_cancel_refund"
         ? String(row.referenceId || "")
-        : String(row.meta?.orderId || row.referenceId || "");
+        : row.referenceType === "order_rto_charge"
+          ? String(row.meta?.orderId || "")
+          : String(row.meta?.orderId || row.referenceId || "");
     const order = orderMap.get(orderId);
     const shipping = shippingMap.get(orderId);
     const displayWeightKg = resolveTransactionDisplayWeightKg(row);

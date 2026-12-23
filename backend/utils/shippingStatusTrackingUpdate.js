@@ -15,6 +15,7 @@ const {
 const {
   enqueueDelhiveryPickupAfterShipped,
 } = require("../services/delhivery/delhiveryPickupRequestTrigger");
+const { applyRtoWalletChargeOnStatusTransition } = require("./walletRtoCharge");
 
 const applyShippingStatusTimestamps = (shipping, status, eventTime = new Date()) => {
   switch (status) {
@@ -178,6 +179,20 @@ const applyShippingStatusWithTracking = async ({
         });
       } catch (err) {
         console.error("[Delhivery pickup persist]", err.message);
+      }
+    }
+
+    if (statusChanged && trimmedStatus === "RTO" && order) {
+      try {
+        await applyRtoWalletChargeOnStatusTransition({
+          shipping,
+          order,
+          previousStatus,
+          newStatus: trimmedStatus,
+          createdBy: updatedBy,
+        });
+      } catch (err) {
+        console.error("[Wallet RTO charge]", err.message);
       }
     }
   }
